@@ -5,39 +5,60 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your boat</title>
 <style>
-  :root { color-scheme: light dark; --back: #f3f5f7; --tile: #fff; --ink: #14202b; --soft: #5a6874; --act: #a83200; }
+  :root { color-scheme: light dark; --back: #eef2f7; --tile: #fff; --edge: #d9e1ec; --ink: #0b2148; --soft: #55657c;
+          --line: #1f6fd1; --fill: #1f8a5b; --track: #dde5ef; --act: #a83200; }
   @media (prefers-color-scheme: dark) {
-    :root { --back: #0e151b; --tile: #1a242d; --ink: #eef3f6; --soft: #9fb0bd; --act: #ff9a5c; }
+    :root { --back: #071226; --tile: #0f1f3b; --edge: #1e3358; --ink: #f2f6fc; --soft: #9db0cc;
+            --line: #5cb3ff; --fill: #43d08a; --track: #22375c; --act: #ff9a5c; }
   }
   * { box-sizing: border-box; }
   html { font-size: clamp(17px, 1.1vw, 28px); }
-  body { margin: 0; padding: 1rem; background: var(--back); color: var(--ink); font: 1rem/1.4 system-ui, sans-serif; }
-  h1 { font-size: 1.3rem; margin: 0; }
-  #problem { margin: 0 0 .7rem; min-height: 1.4em; color: var(--soft); }
+  body { margin: 0; padding: 1rem; background: var(--back); color: var(--ink);
+         font: 1rem/1.35 system-ui, "Segoe UI", Roboto, "Noto Sans", Lato, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; margin: 0 0 .7rem; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  #problem { margin: 0; min-height: 1.35em; color: var(--soft); }
+  #problem.live { color: var(--fill); font-weight: 700; }
+  #problem.live::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .4em;
+                          border-radius: 50%; background: currentColor; }
   #tiles { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none;
-           grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); }
-  .tile { background: var(--tile); border-radius: 12px; padding: .6rem .8rem; border: 3px solid transparent; }
-  .tile h2 { font-size: .9rem; font-weight: 500; margin: 0; color: var(--soft); }
-  .value { font-size: 1.3rem; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+           grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); }
+  .tile { position: relative; background: var(--tile); border-radius: 14px; padding: .6rem .75rem; min-height: 5.4rem;
+          border: 2px solid var(--edge); overflow: hidden; }
+  .tile h2 { font-size: .85rem; font-weight: 600; margin: 0; color: var(--soft); }
+  .value { font-size: 1.05rem; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
   .value span { display: inline-block; }
-  .note { font-size: .9rem; color: var(--soft); }
+  .value span:first-child b { font-size: 1.5em; font-weight: 700; line-height: 1.1; }
+  .value b { font-weight: 700; }
+  .note { font-size: .85rem; color: var(--soft); }
+  .beside .value, .beside .note { margin-right: 3.6rem; }
+  .dial { position: absolute; right: .6rem; top: 50%; width: 3.4rem; height: 3.4rem; margin-top: -1.7rem; }
+  .trail { display: block; width: 100%; height: 1.5rem; margin-top: .2rem; }
+  svg { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .track { stroke: var(--track); } .level { stroke: var(--fill); } .full { fill: var(--fill); } .path { stroke: var(--line); }
+  .arrow { fill: var(--line); }
   @media (max-width: 430px) {
-    .tile { padding: .6rem; }
-    .value { font-size: 1.1rem; }
+    #tiles { grid-template-columns: 1fr 1fr; }
+    .tile { padding: .55rem .6rem; }
+    .value { font-size: .95rem; }
+    .beside .value, .beside .note { margin-right: 2.9rem; }
+    .dial { width: 2.8rem; height: 2.8rem; margin-top: -1.4rem; right: .5rem; }
   }
   @media (min-width: 1000px) {
     #tiles { grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); }
-    .tile { padding: 1rem 1.2rem; }
-    .value { font-size: 1.75rem; }
+    .tile { padding: 1rem 1.2rem; min-height: 8rem; }
+    .value { font-size: 1.4rem; }
+    .dial { width: 5rem; height: 5rem; margin-top: -2.5rem; right: 1rem; }
+    .beside .value, .beside .note { margin-right: 5.4rem; }
+    .trail { height: 2.4rem; }
   }
-  .old, .none { border: 3px dashed var(--soft); }
-  .old .value, .none .value { color: var(--soft); font-weight: 400; }
+  .old, .none { border-style: dashed; border-color: var(--soft); }
+  .old .value, .none .value, .old .value b { color: var(--soft); font-weight: 400; }
   .alert { border-color: var(--act); }
 </style>
 </head>
 <body>
-<h1>Your boat</h1>
-<p id="problem" role="status">Asking the boat</p>
+<header><h1>Your boat</h1><p id="problem" role="status">Asking the boat</p></header>
 <main><ul id="tiles"></ul></main>
 <script>
   "use strict";
@@ -54,9 +75,69 @@
     const kept = String(words).replace(/(\d) /g, "$1\u00a0").replace(/(\u00a0h) /g, "$1\u00a0");
     return kept.split(", ").flatMap((part, i, all) => {
       const piece = document.createElement("span");
-      piece.textContent = part + (i < all.length - 1 ? "," : "");
+      // The number is drawn larger than its unit. The words themselves never change.
+      const [, number, rest] = /^(-?[\d.]*)(.*)$/s.exec(part + (i < all.length - 1 ? "," : ""));
+      if (number && !/^\s[NSEW],?$/.test(rest)) piece.append(Object.assign(document.createElement("b"), { textContent: number }));
+      piece.append(piece.firstChild ? rest : number + rest);
       return i ? [" ", piece] : [piece];
     });
+  }
+
+  function svg(kind, box, shapes) {
+    const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    picture.setAttribute("class", kind);
+    picture.setAttribute("viewBox", box);
+    picture.setAttribute("aria-hidden", "true");
+    if (kind === "trail") picture.setAttribute("preserveAspectRatio", "none");
+    for (const [tag, look, values] of shapes) {
+      const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      shape.setAttribute("class", look);
+      for (const [name, value] of Object.entries(values)) shape.setAttribute(name, value);
+      picture.append(shape);
+    }
+    return picture;
+  }
+
+  // The last few minutes of each tile's first number, kept only while this page is open.
+  const trails = new Map();
+  function remember(tiles) {
+    for (const tile of tiles) {
+      const number = tile.state === "fresh" ? parseFloat(tile.value) : NaN;
+      if (Number.isFinite(number)) trails.set(tile.title, [...(trails.get(tile.title) ?? []), number].slice(-90));
+      else trails.delete(tile.title);
+    }
+  }
+
+  // A picture of the words on the tile, chosen by their units. Old and missing figures get none.
+  function picture(tile) {
+    const words = String(tile.value);
+    if (tile.state !== "fresh") return null;
+    const wind = /kn, (\d+)° (port|starboard)$/.exec(words);
+    if (wind) {
+      const turned = wind[2] === "port" ? -wind[1] : +wind[1];
+      return svg("dial", "0 0 60 60", [["circle", "track", { cx: 30, cy: 30, r: 26, "stroke-width": 4 }],
+        ["path", "level", { d: "M30 2V9", "stroke-width": 4 }],
+        ["path", "arrow", { d: "M30 43L22 15L30 20L38 15Z", transform: "rotate(" + turned + " 30 30)" }]]);
+    }
+    const percent = /(\d+) %$/.exec(words);
+    if (percent && words.includes(" V,")) {
+      return svg("dial", "0 0 60 60", [["circle", "track", { cx: 30, cy: 30, r: 25, "stroke-width": 8 }],
+        ["circle", "level", { cx: 30, cy: 30, r: 25, "stroke-width": 8, pathLength: 100, "stroke-linecap": "butt",
+                              "stroke-dasharray": Math.min(+percent[1], 100) + " 100", transform: "rotate(-90 30 30)" }]]);
+    }
+    if (percent) {
+      const tall = 48 * Math.min(+percent[1], 100) / 100;
+      return svg("dial", "0 0 60 60", [["rect", "full", { x: 18, y: 54 - tall, width: 24, height: tall, rx: 3 }],
+        ["rect", "track", { x: 15, y: 3, width: 30, height: 54, rx: 7, "stroke-width": 3 }]]);
+    }
+    const trail = trails.get(tile.title) ?? [];
+    if (!/^-?[\d.]+ (m|kn|V|rpm)\b/.test(words) || trail.length < 2) return null;
+    // At least a twentieth of the figure from top to bottom, so a steady reading looks steady.
+    const low = Math.min(...trail), high = Math.max(...trail);
+    const span = Math.max(high - low, Math.abs(high) / 20, 0.2), foot = (low + high - span) / 2;
+    const d = trail.map((n, i) => (i ? "L" : "M") + (2 + 96 * i / (trail.length - 1)).toFixed(1) + " "
+                                  + (18 - 16 * (n - foot) / span).toFixed(1)).join("");
+    return svg("trail", "0 0 100 20", [["path", "path", { d, "stroke-width": 2, "vector-effect": "non-scaling-stroke" }]]);
   }
 
   function draw(tiles) {
@@ -71,6 +152,9 @@
         line.append(...(kind === "value" ? parts(words) : [words]));
         box.append(line);
       }
+      const drawn = picture(tile);
+      if (drawn) box.append(drawn);
+      if (drawn && drawn.classList.contains("dial")) box.classList.add("beside");
       return box;
     }));
   }
@@ -79,6 +163,7 @@
   function stopped() {
     // Nothing new is arriving, so nothing on the page may look live.
     problem.textContent = "The screen program is not answering. These figures are old.";
+    problem.className = "";
     draw(last.map(tile => tile.state === "no data" ? tile : { ...tile, state: "old", note: "old: no longer updating" }));
   }
 
@@ -91,9 +176,11 @@
         if (!reply.ok) throw Error("refused");
         return reply.json();
       }), late]);
+      remember(data.tiles);
       draw(data.tiles);
       last = data.tiles;
       problem.textContent = data.problem ? "No live figures: " + data.problem + "." : "Live";
+      problem.className = data.problem ? "" : "live";
     } catch {
       stopped();
     }
