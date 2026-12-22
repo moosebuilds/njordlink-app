@@ -1,0 +1,15 @@
+# NjordLINK+ recipes
+
+> Five read-only recipes an AI agent can build for a boat owner, and a pretend boat to build them against. No boat, box or account needed. Read AGENTS.md first.
+
+## Recipes
+
+- [recipes/boat-on-any-screen/RECIPE.md](recipes/boat-on-any-screen/RECIPE.md): batteries, tanks, depth, wind and engines on one page. Stage: Written, not run on a real box.
+- [recipes/tell-me-when-it-matters/RECIPE.md](recipes/tell-me-when-it-matters/RECIPE.md): messages for a low battery, a running bilge pump, a dragging anchor and a boat gone quiet. Stage: Written, not run on a real box.
+- [recipes/where-have-i-been/RECIPE.md](recipes/where-have-i-been/RECIPE.md): a trip log from stored history. Stage: Written, not run on a real box.
+- [recipes/ask-your-boat/RECIPE.md](recipes/ask-your-boat/RECIPE.md): the owner's own AI answers from live readings. Stage: Written, not run on a real box.
+- [recipes/bring-your-own-app/RECIPE.md](recipes/bring-your-own-app/RECIPE.md): an existing app carried through Viam with no VPN. Stage: Written, not run on a real box.
+
+## The boat
+
+- [pretend-boat/MESSAGE_SHAPE.md](pretend-boat/MESSAGE_SHAPE.md): the one message shape every recipe reads.
