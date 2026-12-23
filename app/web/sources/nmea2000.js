@@ -32,7 +32,7 @@ export const RAPID_PGNS = new Set([
   130306, // Wind Data
 ]);
 
-const FLUID_TYPES = {
+export const FLUID_TYPES = {
   0: "fuel",
   1: "water",
   2: "grey",
@@ -43,7 +43,7 @@ const FLUID_TYPES = {
 };
 
 // CANboat / NMEA 2000 temperature source table (PGNs 130312, 130316).
-const TEMP_SOURCES = {
+export const TEMP_SOURCES = {
   0: { name: "water", min: -5, max: 50 },
   1: { name: "air", min: -50, max: 80 },
   2: { name: "cabin", min: -40, max: 80 },

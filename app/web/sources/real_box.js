@@ -2,12 +2,14 @@
 // Takes a fetchReply() function so this module has no Viam SDK dependency and never writes or sends frames.
 // Exposes the app source interface: start(onReadings), stop(), history(name, hours).
 
+import { isNamedMessage, readNamedMessage } from "./named_messages.js";
 import { RAPID_PGNS, decodeFrame, distanceMetres, headerTimeNear } from "./nmea2000.js";
 
 const KEY_RE = /^[0-9a-fA-F]{1,6}-[0-9a-fA-F]{1,2}$/;
 const DEFAULT_POLL_MS = 2000;
 const DEFAULT_FETCH_TIMEOUT_MS = 10000;
 const DEFAULT_RAPID_STALE_SEC = 60;
+const STAMPED_STALE_SEC = 120; // a translated message's time is only to the minute
 const DEFAULT_TIME_WINDOW_SEC = 60;
 const DEFAULT_AIS_EXPIRE_SEC = 600;
 const DEFAULT_MAX_HISTORY = 12000;
@@ -274,9 +276,10 @@ export function createRealBoxSource(fetchReply, options = {}) {
     }
 
     for (const [key, val] of entries) {
-      // Binary NjordLINK+ frame: "<PGN hex>-<source hex>": "<base64>"
-      if (KEY_RE.test(key) && typeof val === "string") {
-        const res = decodeFrame(key, val);
+      // A message comes as a binary frame, "<PGN hex>-<source hex>": "<base64>", or already translated.
+      const isFrame = KEY_RE.test(key) && typeof val === "string";
+      if (isFrame || isNamedMessage(key, val)) {
+        const res = isFrame ? decodeFrame(key, val) : readNamedMessage(key, val);
         if (!res.ok) {
           counters.skipped += 1;
           if (res.reason && res.reason in counters) {
@@ -287,39 +290,42 @@ export function createRealBoxSource(fetchReply, options = {}) {
         counters.decoded += 1;
         if (res.readings.length === 0) continue;
 
-        const candidateAt =
-          res.frameTime !== null
-            ? res.frameTime
-            : headerTimeNear(res.headerView, arrivedAt, timeWindowSec);
+        const raw = isFrame ? val : res.raw;
+        let candidateAt = null;
+        if (isFrame) {
+          candidateAt = res.frameTime !== null ? res.frameTime : headerTimeNear(res.headerView, arrivedAt, timeWindowSec);
+        }
         let at = resolveTimestamp(candidateAt, arrivedAt, timeWindowSec);
-        let frozenRapid = false;
+        let frozen = false;
 
         if (AIS_PGNS.has(res.pgn)) {
           const prev = lastFrameByKey.get(key);
-          if (prev && prev.raw === val) {
+          if (prev && prev.raw === raw) {
             at = prev.firstSeenAt;
           } else {
-            lastFrameByKey.set(key, { raw: val, firstSeenAt: at });
+            lastFrameByKey.set(key, { raw, firstSeenAt: at });
           }
           updateAisFromReadings(res.readings, at);
           sawAis = true;
           continue;
         }
 
-        if (RAPID_PGNS.has(res.pgn)) {
+        // A message with a real time changes every minute while its sender is alive, so any kind can go stale.
+        // Without one, only the kinds sent every second or so can be told from a figure that is just steady.
+        if (res.stamped || RAPID_PGNS.has(res.pgn)) {
           const prev = lastFrameByKey.get(key);
-          if (prev && prev.raw === val) {
-            if (arrivedAt - prev.firstSeenAt > rapidStaleSec) {
+          if (prev && prev.raw === raw) {
+            if (arrivedAt - prev.firstSeenAt > (res.stamped ? STAMPED_STALE_SEC : rapidStaleSec)) {
               at = prev.firstSeenAt;
-              frozenRapid = true;
+              frozen = true;
             }
           } else {
-            lastFrameByKey.set(key, { raw: val, firstSeenAt: arrivedAt });
+            lastFrameByKey.set(key, { raw, firstSeenAt: arrivedAt });
           }
         }
 
         for (const r of res.readings) {
-          offer(r, at, frozenRapid);
+          offer(r, at, frozen);
         }
         continue;
       }

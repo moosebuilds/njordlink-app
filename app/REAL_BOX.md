@@ -52,9 +52,23 @@ The four AIS messages (PGNs 129038, 129039, 129794, 129809) also track identical
 
 `heading` (PGN 127250) and `course` (PGN 129026) carry `reference: "True"` or `"Magnetic"` on the reading itself so a value and its reference always come from the same device. Frames with reference 2 or 3 are skipped; named `{ value, unit, reference }` entries keep a valid `"True"` or `"Magnetic"` reference and drop any other value while keeping the reading.
 
+## The forms a message can arrive in
+
+`real_box.js` works out the form of each message by itself. Nothing needs setting.
+
+| Form | Looks like | Where it was seen |
+|---|---|---|
+| Raw frame | `"1F112-00": "<base64>"` | a NjordLINK+ in July 2025 |
+| Translated, spaced names | `"127508-8-3": {"Voltage": 13.14, ...}`, degrees and Celsius | stored by Viam's own boat reader from a NjordLINK+ in November 2026 |
+| Translated, joined-up names | `"127508-8": {"voltage": 13.14, ...}`, radians and kelvin | a test box running a newer Signal K server, read through Viam in December 2026 |
+
+**Which form a NjordLINK+ bought today sends is UNMEASURED.** `web/sources/named_messages.js` reads the two translated ones. Their engine pressures are UNMEASURED too, because no engine was running in any saved message.
+
+A translated message carries a time to the minute, or year 1 if the box has none. With a real time, a message that hasn't changed for 2 minutes is marked old.
+
 ## Already-decoded fields by name (UNMEASURED)
 
-A NjordLINK+ Viam sensor may return fields already decoded by name instead of raw base64 frames. **That form is UNMEASURED here.** On Viam's MovementSensor API page (`https://docs.viam.com/dev/reference/apis/components/movement-sensor/`), `GetPosition` documents a GeoPoint (`latitude`, `longitude`) and altitude in metres, `GetCompassHeading` documents only "The compass heading in degrees" without specifying true or magnetic north, and `GetReadings` says the readings map depends on the sensor model and does not name keys. Because Viam does not specify true or magnetic north, `compass_heading` carries no `reference`. `real_box.js` never guesses the unit of a bare number; it only accepts the entries below:
+Other Viam sensors return single fields by name. **That form is UNMEASURED here.** On Viam's MovementSensor API page (`https://docs.viam.com/dev/reference/apis/components/movement-sensor/`), `GetPosition` documents a GeoPoint (`latitude`, `longitude`) and altitude in metres, `GetCompassHeading` documents only "The compass heading in degrees" without specifying true or magnetic north, and `GetReadings` says the readings map depends on the sensor model and does not name keys. Because Viam does not specify true or magnetic north, `compass_heading` carries no `reference`. `real_box.js` never guesses the unit of a bare number; it only accepts the entries below:
 
 | Field | Expected shape | Unit | Notes |
 |---|---|---|---|

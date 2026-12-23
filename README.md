@@ -63,7 +63,7 @@ To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows
 ## What to know first
 
 - Everything here only reads. Nothing switches, starts or sends anything on a boat.
-- The app can read a box's messages, but that part was written from a 2025 recording and isn't joined up to the app yet. [app/REAL_BOX.md](app/REAL_BOX.md) has the detail.
+- The app can read a box's messages, but that part was written from messages saved in 2025 and 2026, and isn't joined up to the app yet. [app/REAL_BOX.md](app/REAL_BOX.md) has the detail.
 - What a NjordLINK+ bought today sends is **UNMEASURED**: nobody has recorded one for this project. In the recipes, the one place that would change is kept small and marked (`read` in `starter-screen/boat_reader.py`).
 - The app's alerts work only while it's open.
 - Whether you can get a key to your own box, or add a program to it, is a question for the maker. Ask before you buy a box for this.
