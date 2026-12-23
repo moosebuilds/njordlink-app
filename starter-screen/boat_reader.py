@@ -7,9 +7,11 @@ Nothing here can write to a boat: it makes GET requests and no others.
 import argparse
 import http.client
 import json
+import traceback
 import urllib.error
 import urllib.request
 from collections import namedtuple
+from pathlib import Path
 
 BOAT = "http://127.0.0.1:8765"
 OLD_AFTER_S = 30
@@ -116,11 +118,31 @@ def tile(reply, now, title, names, show):
     """One tile. `show` gets the values in the order of `names` and returns the words."""
     found = [reading(reply, name, now) for name in names]
     state = worst(found)
-    if state == "no data":
-        return {"title": title, "state": state, "value": "no data", "note": ""}
     stale = [r.age for r in found if r.state == "old"]
-    note = "old: " + age_words(min(stale) if min(stale) < 0 else max(stale)) if stale else ""
+    if state == "no data" or min(stale, default=0) < 0:
+        return {"title": title, "state": "no data", "value": "no data",
+                "note": "" if state == "no data" else age_words(min(stale))}
+    note = "old: " + age_words(max(stale)) if stale else ""
     return {"title": title, "state": state, "value": show(*[r.value for r in found]), "note": note}
+
+
+def tile_fault(reply, now, names, shown):
+    """Why a tile does not show these readings live, or None. `shown` is the tile, or None.
+
+    A check prints this and never the tile's own words: a mixed-up tile could hold the position.
+    """
+    if shown is None:
+        return "no such tile"
+    sent = tile(reply, now, "", names, lambda *values: "")
+    if sent["state"] != "fresh":
+        return sent["note"] or sent["state"]
+    return None if shown["state"] == "fresh" else "the boat sent it, and the tile does not show it as live"
+
+
+def fault_words(exc):
+    """The kind of fault and where it was, never its words: they can hold the boat's position."""
+    spot = traceback.extract_tb(exc.__traceback__)[-1]
+    return "%s at %s line %d" % (type(exc).__name__, Path(spot.filename).name, spot.lineno)
 
 
 def boat_address(text):
@@ -138,5 +160,7 @@ def run_check(check):
         result, words = check(boat)
     except Unreachable as exc:
         result, words = "UNCONFIRMED", "%s. Start the pretend boat, then run this again." % exc
+    except Exception as exc:  # a changed recipe may fail in any way
+        result, words = "FAIL", "the check could not finish: " + fault_words(exc)
     print("%s: %s" % (result, words))
     return 0 if result == "PASS" else 1

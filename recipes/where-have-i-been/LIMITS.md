@@ -9,7 +9,7 @@ Run against the pretend boat only. What a shop-bought NjordLINK+ sends is **UNME
 - It only reads. It can't switch, start or send anything on a boat.
 - It draws no map.
 - It does not remove a bad position, so one jump can add miles.
-- It splits a trip at a stop, or a silence in the record, of over 10 minutes.
+- It splits a trip at a stop of 10 minutes or more, and at a silence in the record. Miles made during a silence are not counted.
 - It counts distance over the ground, not through the water.
 
 ## What nobody has tested
@@ -21,4 +21,4 @@ Run against the pretend boat only. What a shop-bought NjordLINK+ sends is **UNME
 ## When not to trust it
 
 - The log's last line says points were left out.
-- A trip starts at the first point in the record. You may have left earlier.
+- A trip starts at the first point in the record, or the first after a silence. You may have left earlier.

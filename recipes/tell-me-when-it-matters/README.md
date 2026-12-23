@@ -2,7 +2,7 @@
 
 A message when the house battery is low, the bilge pump runs, the anchor drags or the boat goes quiet. You hear once when it starts and once when it is over.
 
-Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 22 December 2026.
+Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 23 December 2026.
 
 What it does not do: [LIMITS.md](LIMITS.md).
 
@@ -11,10 +11,10 @@ What it does not do: [LIMITS.md](LIMITS.md).
 From the top folder, with the pretend boat running (`python3 pretend-boat/pretend_boat.py`):
 
 ```
-python3 recipes/tell-me-when-it-matters/answer/alerts.py
+python3 recipes/tell-me-when-it-matters/answer/alerts.py --anchor=10.0,-40.0
 ```
 
-Stop the pretend boat and start it with `--event low-battery` to see a message.
+That is the pretend boat's anchor. It is saved in your home folder, so you give it once. Stop the pretend boat and start it with `--event low-battery` to see a message.
 
 ## What it needs from you
 

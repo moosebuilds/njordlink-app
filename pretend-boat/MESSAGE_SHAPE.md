@@ -8,7 +8,7 @@ Every recipe reads this shape and no other. The pretend boat sends it. To use a 
 
 ```json
 {
-  "boat": "Alder",
+  "boat": "Sea Breeze",
   "pretend": {"events": ["low-battery"]},
   "readings": {
     "battery.house.voltage": {"value": 11.62, "unit": "V", "at": 1798000000},
@@ -38,13 +38,13 @@ Every recipe reads this shape and no other. The pretend boat sends it. To use a 
 
 ```json
 {
-  "boat": "Alder",
+  "boat": "Sea Breeze",
   "pretend": {"trips": [{"started": 1797900000, "ended": 1797905580, "miles": 9.0}]},
   "points": [{"at": 1797900000, "latitude": 10.0, "longitude": -40.0, "speed": 6.1}]
 }
 ```
 
-A point a minute, for the 24 hours before the pretend boat was started and on until now. `miles` are nautical and `speed` is in knots.
+A point a minute, oldest first, for the 24 hours before the pretend boat was started and on until now. `miles` are nautical and `speed` is in knots.
 
 ## What the reader does with a bad one
 
@@ -53,7 +53,8 @@ A point a minute, for the 24 hours before the pretend boat was started and on un
 | No answer | "no data" on every tile, and the page says the boat is not answering |
 | Not JSON, or a list, null or bare value | "no data" on every tile |
 | One reading missing, null, the wrong type or the wrong unit | "no data" on that tile alone |
-| A reading over 30 seconds old, or stamped in the future | the value, marked old |
+| A reading over 30 seconds old | the value, marked old |
+| A reading stamped in the future | "no data", with a note saying so |
 
 ## The events
 

@@ -24,6 +24,9 @@ RULES = """Rules for answering the owner from this sheet:
 - If a line says "left out", say the owner keeps that private. Do not work it out another way.
 - This sheet only reads. Nothing on the boat can be switched from it."""
 
+WHOLE = "- A reading with no line here was not sent by the boat. Say so."
+PART = "- These are only the lines you asked for. For anything else, run this again with no words after it."
+
 
 def line(reply, name, now):
     found = br.reading(reply, name, now)
@@ -48,7 +51,7 @@ def main():
     parser.add_argument("--with-position", action="store_true", help="put the boat's position on the sheet")
     parser.add_argument("--boat", type=br.boat_address, default=br.BOAT)
     args = parser.parse_args()
-    print(RULES + "\n")
+    print("%s\n%s\n" % (RULES, PART if args.words else WHOLE))
     try:
         reply, problem = br.read("/readings", args.boat)
     except br.Unreachable:

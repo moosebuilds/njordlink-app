@@ -14,8 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "answer"))
 import boat_reader as br  # noqa: E402
 import trip_log  # noqa: E402
 
-TIME_ROOM_S = 120
-DISTANCE_ROOM = 0.05
+TIME_ROOM_S = 30
+DISTANCE_ROOM = 0.02
+
+
+def length(trip):
+    minutes = round((trip["ended"] - trip["started"]) / 60)
+    return "%.1f nm in %d h %02d min" % (trip["miles"], minutes // 60, minutes % 60)
 
 
 def check(boat):
@@ -24,6 +29,8 @@ def check(boat):
     points, left_out = trip_log.usable(history.get("points"), now)
     if not points:
         return "FAIL", "history: no data (%s)" % (problem or "no usable points")
+    if trip_log.out_of_order(history.get("points"), now):
+        return "FAIL", "history: the points are out of order"
     if left_out:
         return "FAIL", "history: %d points could not be read" % left_out
     if now - points[-1]["at"] > trip_log.RECORD_OLD_S:
@@ -37,11 +44,24 @@ def check(boat):
     if len(got) != len(want):
         return "FAIL", "found %d trips, the boat made %d" % (len(got), len(want))
     for mine, real in zip(got, want):
-        if (abs(mine["started"] - real["started"]) > TIME_ROOM_S or abs(mine["ended"] - real["ended"]) > TIME_ROOM_S
-                or abs(mine["miles"] - real["miles"]) > DISTANCE_ROOM * real["miles"]):
-            return "FAIL", "the trip of %s reads %s, the boat went %.1f nm" % (
-                trip_log.when(real["started"]), trip_log.words(mine), real["miles"])
-    return "PASS", "found the boat's %d trips: %s" % (len(got), "; ".join(map(trip_log.words, got)))
+        if mine["ended"] is None or mine["cut"]:
+            return "FAIL", "the trip of %s has no stop in the log, and the boat had stopped" % (
+                trip_log.when(real["started"]))
+        # The log's own words stay out of this: an owner's log may say where a trip began.
+        off = [part for part, room in (("started", TIME_ROOM_S), ("ended", TIME_ROOM_S),
+                                       ("miles", DISTANCE_ROOM * real["miles"])) if abs(mine[part] - real[part]) > room]
+        if off:
+            return "FAIL", "the trip of %s is wrong in: %s; the boat went %s" % (
+                trip_log.when(real["started"]), ", ".join(off), length(real))
+    # The same record with nine minutes missing from the first trip, then cut off half an hour into it.
+    begin = want[0]["started"]
+    holed = trip_log.find_trips([p for p in points if not begin + 1200 <= p["at"] < begin + 1740])
+    if len(holed) != len(want) + 1:
+        return "FAIL", "nine minutes missing from the record did not end the trip"
+    short = trip_log.find_trips([p for p in points if p["at"] <= begin + 1800])
+    if not short or short[-1]["ended"] is not None:
+        return "FAIL", "a trip still under way was not shown as one"
+    return "PASS", "found the boat's %d trips: %s" % (len(got), "; ".join(map(length, got)))
 
 
 if __name__ == "__main__":

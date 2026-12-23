@@ -1,0 +1,166 @@
+<style>
+#bp{box-sizing:border-box;width:340px;padding:14px;background:#0f1722;color:#e8eef6;font:14px/1.4 system-ui,sans-serif;border-radius:10px}
+#bp .head{font-size:21px;font-weight:700;margin:4px 0;color:#e8eef6}
+#bp .good{color:#3ddc84}
+#bp .warn{color:#f0a030}
+#bp .unknown{color:#aab6c5}
+#bp .why{margin-bottom:10px}
+#bp .row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #26344a}
+#bp .row span:last-child{text-align:right;font-weight:600}
+#bp .old{color:#f0a030;font-weight:400}
+#bp .small{font-size:12px;color:#aab6c5;margin-top:8px}
+</style>
+<div id="bp">
+  <div class="small">Battery check for the weekend</div>
+  <div class="head unknown" id="bp-head">Waiting for the boat…</div>
+  <div class="why" id="bp-why"></div>
+  <div class="row"><span>House battery</span><span id="bp-pct">–</span></div>
+  <div class="row"><span>House voltage</span><span id="bp-volts">–</span></div>
+  <div class="row"><span>House right now</span><span id="bp-amps">–</span></div>
+  <div class="row"><span>Engine start battery</span><span id="bp-start">–</span></div>
+  <div class="small" id="bp-trend"></div>
+</div>
+<script>
+(function () {
+  var HOUR = 3600000, DAY = 24 * HOUR;
+  var readings = {}, received = 0, trend = null, asked = 0;
+
+  function el(id) { return document.getElementById(id); }
+
+  function get(name) {
+    var r = readings[name];
+    if (!r || typeof r.value !== "number" || !isFinite(r.value)) return null;
+    var age = typeof r.age_s === "number" ? r.age_s + (Date.now() - received) / 1000 : Infinity;
+    return { value: r.value, age: age, live: age <= 60 };
+  }
+
+  function ago(s) {
+    if (!isFinite(s)) return "age unknown";
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " days ago";
+  }
+
+  function show(id, r, format) {
+    var e = el(id);
+    e.className = r && !r.live ? "old" : "";
+    if (!r) e.textContent = "not sent";
+    else if (r.live) e.textContent = format(r.value);
+    else e.textContent = "Old: " + format(r.value) + " (" + ago(r.age) + ")";
+  }
+
+  function weekend() {
+    var now = new Date(), day = now.getDay();
+    var t = new Date(now), label = "Saturday morning";
+    if ((day === 6 && now.getHours() >= 8) || (day === 0 && now.getHours() < 18)) {
+      t.setDate(t.getDate() + (day === 6 ? 1 : 0));
+      t.setHours(18, 0, 0, 0);
+      label = "Sunday evening";
+    } else {
+      t.setDate(t.getDate() + ((6 - day + 7) % 7 || (day === 6 && now.getHours() < 8 ? 0 : 7)));
+      t.setHours(8, 0, 0, 0);
+      if (day === 0) label = "next Saturday morning";
+    }
+    return { days: Math.max(0, (t - now) / DAY), label: label };
+  }
+
+  /* Compares whole days, so daily solar charging does not skew the result */
+  function findTrend(points) {
+    var p = (points || []).filter(function (x) {
+      return x && typeof x.value === "number" && isFinite(x.value);
+    });
+    if (p.length < 2) return null;
+    var last = p[p.length - 1];
+    if (Date.now() - last.t > 2 * HOUR) return null;
+    for (var d = 3; d >= 1; d--) {
+      var target = last.t - d * DAY;
+      var near = p.reduce(function (a, b) {
+        return Math.abs(b.t - target) < Math.abs(a.t - target) ? b : a;
+      });
+      if (Math.abs(near.t - target) <= 2 * HOUR) {
+        return { perDay: (last.value - near.value) / d, days: d };
+      }
+    }
+    return null;
+  }
+
+  function askHistory() {
+    if (Date.now() - asked < 5 * 60000) return;
+    asked = Date.now();
+    window.boat.history("battery.house.charge", 75).then(function (points) {
+      trend = findTrend(points);
+      draw();
+    }).catch(function () {
+      trend = null;
+      draw();
+    });
+  }
+
+  function draw() {
+    if (!received) return;
+    var pct = get("battery.house.charge"), volts = get("battery.house.voltage");
+    var amps = get("battery.house.current"), start = get("battery.start.voltage");
+
+    show("bp-pct", pct, function (v) { return Math.round(v) + "%"; });
+    show("bp-volts", volts, function (v) { return v.toFixed(1) + " V"; });
+    show("bp-amps", amps, function (v) {
+      if (Math.abs(v) < 0.2) return "Almost no flow";
+      return (v < 0 ? "Using " : "Charging ") + Math.abs(v).toFixed(1) + " A";
+    });
+    show("bp-start", start, function (v) { return v.toFixed(1) + " V"; });
+
+    var p = pct && pct.live ? pct.value : null;
+    var v = volts && volts.live ? volts.value : null;
+    var s = start && start.live ? start.value : null;
+
+    var w = weekend(), later = null;
+    if (p !== null && trend) {
+      later = Math.max(0, Math.min(100, p + Math.min(0, trend.perDay) * w.days));
+    }
+
+    var problems = [];
+    if (p !== null && p < 50) problems.push("House battery is at " + Math.round(p) + "%, below half.");
+    else if (later !== null && later < 50) problems.push("House battery could be down to about " + Math.round(later) + "% by " + w.label + ".");
+    if (v !== null && v < 12.1) problems.push("House voltage is low.");
+    if (s !== null && s < 12.4) problems.push("Start battery is low, so check it can start the engine.");
+
+    var head, why, tone = "unknown";
+    if (problems.length) {
+      head = "Yes, sort it out"; tone = "warn";
+      why = problems.join(" ");
+    } else if (p === null && v === null) {
+      head = "Can't tell";
+      why = "No up-to-date house battery reading.";
+    } else if (s === null) {
+      head = "Can't fully tell";
+      why = "No up-to-date start battery reading.";
+    } else if (later === null) {
+      head = "OK now, weekend unknown";
+      why = "Nothing looks low, but there isn't enough information to look ahead. Check again later.";
+    } else {
+      head = "No need to worry"; tone = "good";
+      why = "House battery should be about " + Math.round(later) + "% or better by " + w.label + ", if use stays the same. Start battery is good.";
+    }
+    el("bp-head").textContent = head;
+    el("bp-head").className = "head " + tone;
+    el("bp-why").textContent = why;
+
+    var text = "No forecast yet. It needs at least a day of battery history.";
+    if (trend) {
+      var n = Math.round(Math.abs(trend.perDay));
+      var span = trend.days === 1 ? "day" : trend.days + " days";
+      if (n < 1) text = "House battery has held steady over the last " + span + ".";
+      else text = "House battery has " + (trend.perDay < 0 ? "dropped" : "gained") + " about " + n + "% a day over the last " + span + ".";
+    }
+    el("bp-trend").textContent = text;
+  }
+
+  window.boat.onReadings(function (r) {
+    readings = r || {};
+    received = Date.now();
+    askHistory();
+    draw();
+  });
+  setInterval(draw, 5000);
+})();
+</script>

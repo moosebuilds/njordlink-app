@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The NjordLINK app</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Your boat's own app. It finds what's on her network and shows it.">
+<meta name="theme-color" content="#04080b">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NjordLINK">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<noscript><p>This app needs JavaScript turned on.</p></noscript>
+<header id="head"><h1 id="name"></h1><div id="ask"></div><button id="chip" class="chip" type="button"></button></header>
+<nav id="tabs" aria-label="Pages"></nav>
+<main>
+<div id="page"></div>
+<div id="shelf" hidden></div>
+</main>
+<div id="icons" hidden>
+<svg data-icon="boat" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15h16l-3 5H7zM12 3v12M12 4l6 8h-6"/></svg>
+<svg data-icon="engine" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-6M4 20h16"/></svg>
+<svg data-icon="where" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c5-6 7-9 7-12a7 7 0 0 0-14 0c0 3 2 6 7 12zM12 7v4M10 9h4"/></svg>
+<svg data-icon="alerts" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4"/></svg>
+<svg data-icon="more" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+</div>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 Batteries, tanks, depth, wind and engines on one page, laid out to fit a phone. A figure that is missing or old says so.
 
-Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 22 December 2026.
+Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 23 December 2026.
 
 What it does not do: [LIMITS.md](LIMITS.md).
 

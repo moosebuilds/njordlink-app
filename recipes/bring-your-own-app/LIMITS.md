@@ -9,6 +9,9 @@ Run against the pretend boat only. What a shop-bought NjordLINK+ sends is **UNME
 - It only reads. It can't switch, start or send anything on a boat.
 - It carries pages and data as text. Pictures, video and live streams don't pass.
 - It carries reads only. A button in your app that switches something won't work through it.
+- It waits 3 seconds for your app. A slower reply is reported as the app not answering.
+- It refuses a reply over 5 MB.
+- Only requests sent through `viamLink` are carried. Scripts, styles and pictures are hosted with the page.
 - It matches whole paths. A page that adds `?` and something to its requests needs a change to the carrier.
 
 ## What nobody has tested

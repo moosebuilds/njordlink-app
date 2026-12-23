@@ -1,0 +1,418 @@
+<style>
+#weekend-battery {
+  box-sizing:border-box;
+  width:340px;
+  max-width:100%;
+  padding:18px;
+  background:#0f1722;
+  color:#e8eef6;
+  border-radius:18px;
+  font-family:system-ui,-apple-system,sans-serif;
+  font-size:14px;
+  line-height:1.45;
+  font-variant-numeric:tabular-nums;
+}
+#weekend-battery * {box-sizing:border-box}
+#weekend-battery .wb-top {
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:18px;
+}
+#weekend-battery .wb-title {font-size:16px;font-weight:650}
+#weekend-battery .wb-live {font-size:11px;color:#a3b4c8}
+#weekend-battery .wb-status {
+  padding:15px;border-radius:13px;
+  background:#f0a03012;border:1px solid #f0a03045;
+}
+#weekend-battery .wb-status.good {
+  background:#3ddc8410;border-color:#3ddc843d;
+}
+#weekend-battery .wb-status.neutral {
+  background:#192536;border-color:#304158;
+}
+#weekend-battery .wb-headline {
+  display:flex;gap:8px;align-items:center;
+  font-size:19px;font-weight:700;color:#f0a030;
+}
+#weekend-battery .good .wb-headline {color:#3ddc84}
+#weekend-battery .neutral .wb-headline {color:#e8eef6}
+#weekend-battery .wb-message {margin-top:6px;font-size:13px}
+#weekend-battery .wb-main {
+  display:flex;align-items:end;justify-content:space-between;
+  margin:20px 0 10px;
+}
+#weekend-battery .wb-label {font-size:12px;color:#a3b4c8}
+#weekend-battery .wb-big {
+  font-size:44px;font-weight:700;line-height:1.15;letter-spacing:-2px;
+}
+#weekend-battery .wb-right {text-align:right}
+#weekend-battery .wb-flow {font-weight:600;font-size:14px}
+#weekend-battery .wb-track {
+  height:14px;background:#263548;border-radius:5px;
+  position:relative;
+}
+#weekend-battery .wb-fill {
+  height:100%;border-radius:5px;background:#3ddc84;
+  width:0;transition:width .5s ease;
+}
+#weekend-battery .wb-mark {
+  position:absolute;left:50%;top:-3px;height:20px;
+  width:2px;background:#e8eef6;border-radius:2px;
+}
+#weekend-battery .wb-scale {
+  display:flex;justify-content:space-between;
+  color:#a3b4c8;font-size:10px;margin-top:6px;
+}
+#weekend-battery .wb-forecast {
+  background:#192536;border-radius:12px;padding:13px;
+  margin:18px 0 12px;
+}
+#weekend-battery .wb-row {
+  display:flex;justify-content:space-between;align-items:center;gap:8px;
+}
+#weekend-battery .wb-estimate {font-size:24px;font-weight:700}
+#weekend-battery .wb-detail {color:#b7c6d8;font-size:12px;margin-top:5px}
+#weekend-battery .wb-stat {
+  padding:10px 0;border-bottom:1px solid #263548;
+  font-size:13px;
+}
+#weekend-battery .wb-stat strong {font-weight:600}
+#weekend-battery .wb-foot {
+  font-size:11px;color:#9aacc1;margin-top:13px;line-height:1.5;
+}
+#weekend-battery .wb-warn {color:#f0a030}
+</style>
+
+<div id="weekend-battery">
+  <div class="wb-top">
+    <div class="wb-title">Weekend battery check</div>
+    <div class="wb-live" data-wb="live">Connecting…</div>
+  </div>
+
+  <div class="wb-status neutral" data-wb="status" role="status" aria-live="polite">
+    <div class="wb-headline" data-wb="headline">Checking battery…</div>
+    <div class="wb-message" data-wb="message">Waiting for your boat's readings.</div>
+  </div>
+
+  <div class="wb-main">
+    <div>
+      <div class="wb-label">House battery</div>
+      <div class="wb-big" data-wb="percent">—</div>
+    </div>
+    <div class="wb-right">
+      <div class="wb-label">Power now</div>
+      <div class="wb-flow" data-wb="flow">—</div>
+      <div class="wb-label" data-wb="amps">—</div>
+    </div>
+  </div>
+
+  <div class="wb-track">
+    <div class="wb-fill" data-wb="fill"></div>
+    <div class="wb-mark"></div>
+  </div>
+  <div class="wb-scale">
+    <span>0%</span><span>50% reserve</span><span>100%</span>
+  </div>
+
+  <div class="wb-forecast">
+    <div class="wb-row">
+      <div>
+        <div class="wb-label">Estimated charge by</div>
+        <strong data-wb="target">Saturday morning</strong>
+      </div>
+      <div class="wb-estimate" data-wb="estimate">—</div>
+    </div>
+    <div class="wb-detail" data-wb="trend">Checking recent battery history…</div>
+  </div>
+
+  <div class="wb-row wb-stat">
+    <span>House battery</span>
+    <strong data-wb="house">—</strong>
+  </div>
+  <div class="wb-row wb-stat">
+    <span>Engine start battery</span>
+    <strong data-wb="start">—</strong>
+  </div>
+
+  <div class="wb-foot">
+    The 50% reserve is a planning guide, not a battery safety limit.
+    Estimates assume recent usage and charging continue. Starting
+    ability cannot be confirmed from voltage alone.
+  </div>
+</div>
+
+<script>
+(function () {
+  const root = document.getElementById('weekend-battery');
+  const el = key => root.querySelector('[data-wb="' + key + '"]');
+  const put = (key, value) => { el(key).textContent = value; };
+  const green = '#3ddc84';
+  const amber = '#f0a030';
+  const white = '#e8eef6';
+  const hour = 3600000;
+  let readings = {};
+  let received = 0;
+  let history = [];
+  let lastRequest = 0;
+  let requestId = 0;
+  let historyState = 'loading';
+
+  function reading(name, isPercent) {
+    const r = readings[name];
+    if (!r || !Number.isFinite(r.value) ||
+        (isPercent && (r.value < 0 || r.value > 100))) {
+      return {ok:false, label:'Unavailable'};
+    }
+    const age = r.age_s;
+    if (!Number.isFinite(age) || age < 0) {
+      return {ok:false, label:'Age unknown'};
+    }
+    if (age + (Date.now() - received) / 1000 > 60) {
+      return {ok:false, label:'Old reading'};
+    }
+    return {ok:true, value:r.value};
+  }
+
+  function status(type, title, message) {
+    el('status').className = 'wb-status ' + type;
+    put('headline', title);
+    put('message', message);
+  }
+
+  function voltage(key, r) {
+    put(key, r.ok ? r.value.toFixed(1) + ' V' : r.label);
+    el(key).style.color = r.ok ? white : amber;
+  }
+
+  function median(values) {
+    const a = values.slice().sort((a,b) => a-b);
+    const m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m-1] + a[m]) / 2;
+  }
+
+  function getTrend(now, percent) {
+    const points = history.filter(p =>
+      p.t >= now - 24 * hour && p.t <= now
+    );
+    if (points.length < 6) return null;
+
+    const buckets = new Map();
+    points.forEach(p => {
+      const k = Math.floor((now - p.t) / (hour / 2));
+      if (!buckets.has(k)) buckets.set(k, []);
+      buckets.get(k).push(p);
+    });
+
+    const samples = Array.from(buckets.values()).map(group => ({
+      t:median(group.map(p => p.t)),
+      value:median(group.map(p => p.value))
+    })).sort((a,b) => a.t-b.t);
+
+    if (samples.length < 6 ||
+        now - samples[samples.length-1].t > hour) return null;
+
+    samples.push({t:now, value:percent});
+    let start = 0;
+    for (let i = 1; i < samples.length; i++) {
+      if (samples[i].t - samples[i-1].t > 2 * hour) start = i;
+    }
+    const recent = samples.slice(start);
+    if (recent.length < 6) return null;
+
+    const span = (now - recent[0].t) / hour;
+    if (span < 6) return null;
+
+    const slopes = [];
+    for (let i = 0; i < recent.length; i++) {
+      for (let j = i+1; j < recent.length; j++) {
+        const dt = (recent[j].t - recent[i].t) / hour;
+        if (dt >= span / 2) {
+          slopes.push((recent[j].value - recent[i].value) / dt);
+        }
+      }
+    }
+    if (!slopes.length) return null;
+
+    const rate = median(slopes);
+    const residuals = recent.map(p =>
+      Math.abs(p.value - (percent + rate * (p.t-now) / hour))
+    );
+    const tail = recent.filter(p => p.t >= now - 3 * hour);
+    const recentDrop = tail.length > 1 &&
+      tail[0].value - percent > 3 && rate > -0.5;
+
+    return {
+      rate,
+      span,
+      uncertain:median(residuals) > 3 || recentDrop
+    };
+  }
+
+  function refreshHistory() {
+    const now = Date.now();
+    if (now - lastRequest < 300000) return;
+    lastRequest = now;
+    const id = ++requestId;
+    Promise.resolve()
+      .then(() => window.boat.history('battery.house.charge', 24))
+      .then(points => {
+        if (id !== requestId) return;
+        history = Array.isArray(points) ? points.filter(p =>
+          p && Number.isFinite(p.t) && Number.isFinite(p.value) &&
+          p.value >= 0 && p.value <= 100
+        ) : [];
+        historyState = 'ready';
+        render();
+      })
+      .catch(() => {
+        if (id !== requestId) return;
+        history = [];
+        historyState = 'failed';
+        render();
+      });
+  }
+
+  function render() {
+    if (!received) return;
+    const now = Date.now();
+    const pct = reading('battery.house.charge', true);
+    const amps = reading('battery.house.current');
+    const house = reading('battery.house.voltage');
+    const start = reading('battery.start.voltage');
+
+    voltage('house', house);
+    voltage('start', start);
+
+    const allFresh = [pct, amps, house, start].every(r => r.ok);
+    const anyOld = [pct, amps, house, start].some(r => r.label === 'Old reading');
+    put('live', allFresh ? '● Live' : anyOld ? '● Old data' : '● Partial data');
+    el('live').style.color = allFresh ? green : amber;
+
+    if (amps.ok) {
+      const a = amps.value;
+      put('flow', a < -0.05 ? 'Drawing power' :
+        a > 0.05 ? 'Charging' : 'Nearly idle');
+      put('amps', Math.abs(a).toFixed(1) + ' A');
+      el('flow').style.color = a > 0.05 ? green : white;
+    } else {
+      put('flow', amps.label);
+      put('amps', '—');
+      el('flow').style.color = amber;
+    }
+
+    const date = new Date(now);
+    const day = date.getDay();
+    const weekend = day === 0 || (day === 6 && date.getHours() >= 9);
+    const target = new Date(now);
+
+    if (weekend) {
+      target.setDate(target.getDate() + (day === 6 ? 1 : 0));
+      target.setHours(18,0,0,0);
+      if (target.getTime() <= now) {
+        target.setDate(target.getDate() + 6);
+        target.setHours(9,0,0,0);
+        put('target', 'Next Sat, 9 am');
+      } else {
+        put('target', 'Sunday, 6 pm');
+      }
+    } else {
+      target.setDate(target.getDate() + ((6-day+7)%7));
+      target.setHours(9,0,0,0);
+      put('target', 'Saturday, 9 am');
+    }
+
+    const hoursLeft = (target.getTime() - now) / hour;
+    put('estimate', '—');
+    el('estimate').style.color = white;
+
+    if (!pct.ok) {
+      put('percent', '—');
+      el('percent').style.color = amber;
+      el('fill').style.width = '0%';
+      put('trend', 'A fresh charge reading is needed for an estimate.');
+      status('', '⚠ Check battery data',
+        pct.label === 'Old reading'
+          ? 'The house battery reading is over 60 seconds old. Current charge is unknown.'
+          : 'The current house battery charge is unavailable. Check it before your trip.');
+      return;
+    }
+
+    const p = pct.value;
+    put('percent', Math.round(p) + '%');
+    el('percent').style.color = p <= 50 ? amber : white;
+    el('fill').style.width = p + '%';
+    el('fill').style.background = p <= 50 ? amber : green;
+
+    const trend = getTrend(now, p);
+    let forecast = null;
+    let cautious = false;
+
+    if (trend) {
+      const daily = trend.rate * 24;
+      const spanText = Math.round(trend.span) + ' hours';
+      const direction = Math.abs(daily) < 0.5
+        ? 'Charge roughly steady'
+        : (daily < 0 ? 'Losing ' : 'Gaining ') +
+          Math.abs(daily).toFixed(1) + ' percentage points per day';
+
+      if (trend.uncertain) {
+        put('trend', 'Charge has varied too much for a reliable estimate.');
+      } else {
+        forecast = Math.max(0, Math.min(100, p + trend.rate * hoursLeft));
+        cautious = trend.span < 18 || hoursLeft > trend.span * 3;
+        put('estimate', (forecast < 1 ? '<1' : '≈' + Math.round(forecast)) + '%');
+        el('estimate').style.color = forecast <= 50 ? amber : white;
+        put('trend', direction + ' over the last ' + spanText + '.' +
+          (cautious ? ' Rough estimate.' : ''));
+      }
+    } else {
+      put('trend', historyState === 'loading'
+        ? 'Checking recent battery history…'
+        : historyState === 'failed'
+          ? 'Battery history is unavailable.'
+          : 'Waiting for at least 6 hours of recent charge history.');
+    }
+
+    if (p <= 50) {
+      status('', '⚠ Charge recommended',
+        'Your house battery is at or below the 50% planning reserve. Arrange a charge before your trip.');
+    } else if (forecast !== null && forecast <= 50) {
+      const reach = (p-50) / -trend.rate;
+      const when = reach < 1 ? 'less than an hour' :
+        reach < 48 ? 'about ' + Math.round(reach) + ' hours' :
+        'about ' + (reach/24).toFixed(1) + ' days';
+      status('', '⚠ Plan a charge',
+        'At this rate you could reach the 50% reserve in ' + when +
+        '. Check charging and anything left running.');
+    } else if (forecast !== null && forecast < 60) {
+      status('', '⚠ Keep an eye on it',
+        'You may have less than 10 percentage points above your reserve by then. Consider charging before you go.');
+    } else if (forecast === null || cautious) {
+      status('', 'Check again before you go',
+        'You have ' + Math.round(p-50) + ' percentage points above your reserve now. ' +
+        (amps.ok && amps.value < -0.05
+          ? 'The battery is supplying power, so the charge could fall.'
+          : 'There is too much uncertainty to give an all-clear.'));
+    } else if (!amps.ok || !house.ok ||
+        (amps.value < -0.05 && trend.rate >= 0)) {
+      status('', 'Keep an eye on it',
+        !amps.ok || !house.ok
+          ? 'The charge outlook looks promising, but some house battery readings are unavailable or old.'
+          : 'Recent charge levels look promising, but the battery is drawing power now. Check again before leaving.');
+    } else {
+      status('good', '✓ Looking good',
+        'Your house battery is expected to stay above the 50% reserve if recent usage and charging continue.');
+    }
+  }
+
+  window.boat.onReadings(function (data) {
+    readings = data || {};
+    received = Date.now();
+    render();
+    refreshHistory();
+  });
+
+  setInterval(function () {
+    if (received) render();
+  }, 1000);
+})();
+</script>

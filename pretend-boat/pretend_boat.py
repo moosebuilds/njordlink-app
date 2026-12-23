@@ -72,7 +72,7 @@ def readings(seed, events, elapsed, at):
         "bilge.pump.running": ("bilge-pump" in events, "on/off"),
     }
     return {
-        "boat": "Alder",
+        "boat": "Sea Breeze",
         "pretend": {"events": [e for e in EVENTS if e in events]},
         "readings": {name: {"value": value, "unit": unit, "at": at}
                      for name, (value, unit) in rows.items()},
@@ -101,7 +101,7 @@ def history(seed, started, now):
         points.append({"at": first + minute * 60, "latitude": lat, "longitude": lon,
                        "speed": round(speed, 1)})
         out_m += way * knots * METRES_PER_MILE / 60.0
-    return {"boat": "Alder", "pretend": {"trips": trips}, "points": points}
+    return {"boat": "Sea Breeze", "pretend": {"trips": trips}, "points": points}
 
 
 class Server(ThreadingHTTPServer):
@@ -126,6 +126,8 @@ def make_handler(seed, events, started):
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            # Lets a page from another address read these invented figures.
+            self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(body)
 
@@ -149,7 +151,7 @@ def main():
         print("Cannot use port %d: %s. Stop what is using it, or pick another with --port."
               % (args.port, exc.strerror), file=sys.stderr)
         return 2
-    print("Pretend boat Alder: http://127.0.0.1:%d/readings  events: %s"
+    print("Pretend boat Sea Breeze: http://127.0.0.1:%d/readings  events: %s"
           % (server.server_address[1], ", ".join(args.event) or "none"), flush=True)
     try:
         server.serve_forever()

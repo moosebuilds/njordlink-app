@@ -2,7 +2,7 @@
 
 A trip log: when you left, when you got back, how far and how long.
 
-Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 22 December 2026.
+Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 23 December 2026.
 
 What it does not do: [LIMITS.md](LIMITS.md).
 

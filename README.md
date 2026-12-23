@@ -1,12 +1,30 @@
-# NjordLINK+ recipes
+# The NjordLINK app, and recipes to go with it
 
-Build your own boat screen, alerts and trip log with your own AI agent. Start today with the pretend boat in this folder; you don't need a boat, a box or an account.
+This is the source for boat owners: the whole app, five recipes for your own AI agent, and a pretend boat to try them on. You don't need a boat, a box or an account to start.
 
-A NjordLINK+ is a box that reads a boat's NMEA 2000 network. Each recipe here was written for one, and has so far been run only against the pretend boat.
+A NjordLINK+ is a box that reads a boat's NMEA 2000 network. The app looks at what the box sends and builds its own pages from it.
 
-## See it work
+**None of this has been run on a real box yet.** It has run on pretend boats only.
 
-You need a computer with Python 3.8 or later. On Windows, type `py` where you see `python3`. Open two terminals in this folder.
+## Get a copy
+
+Press the green **Code** button, then **Download ZIP**, and unpack it. If you use Git, clone it instead.
+
+You need a computer with Python 3.8 or later, and nothing else to install. On Windows, type `py` where you see `python3`.
+
+## Try the app
+
+From this folder:
+
+```
+python3 -m http.server 8000 --bind 127.0.0.1 --directory app/web
+```
+
+Then open http://127.0.0.1:8000/ and tap the chip at the top to change boat. [app/README.md](app/README.md) says what each file does and how to add a panel.
+
+## Try a recipe
+
+Open two terminals in this folder.
 
 ```
 python3 pretend-boat/pretend_boat.py
@@ -17,8 +35,6 @@ python3 starter-screen/screen.py --add recipes/boat-on-any-screen/answer/tiles.p
 ```
 
 Then open http://127.0.0.1:8766/ in a browser on the same computer.
-
-## The recipes
 
 | Recipe | What you get |
 |---|---|
@@ -32,10 +48,32 @@ Then open http://127.0.0.1:8766/ in a browser on the same computer.
 
 Say this: "Read AGENTS.md in this folder, then build the recipe in recipes/boat-on-any-screen for me against the pretend boat."
 
+To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows the water temperature."
+
+## What's in here
+
+| Folder | What it is |
+|---|---|
+| `app/` | The whole app. It runs as it is, with nothing to build |
+| `recipes/` | The five recipes, each with a worked answer and a check |
+| `pretend-boat/` | A program that behaves like a boat |
+| `starter-screen/` | The page of tiles the recipes add to |
+| `TEMPLATE/` | The form for writing a new recipe |
+
 ## What to know first
 
 - Everything here only reads. Nothing switches, starts or sends anything on a boat.
-- None of it has been run on a real box. What a shop-bought NjordLINK+ sends is **UNMEASURED**: nobody has recorded it for this project, so the one place that would change is kept small and marked (`read` in `starter-screen/boat_reader.py`).
+- The app can read a box's messages, but that part was written from a 2025 recording and isn't joined up to the app yet. [app/REAL_BOX.md](app/REAL_BOX.md) has the detail.
+- What a NjordLINK+ bought today sends is **UNMEASURED**: nobody has recorded one for this project. In the recipes, the one place that would change is kept small and marked (`read` in `starter-screen/boat_reader.py`).
+- The app's alerts work only while it's open.
 - Whether you can get a key to your own box, or add a program to it, is a question for the maker. Ask before you buy a box for this.
 - Run on Linux with Python 3.12. Mac and Windows have not been tried.
 - It is no substitute for keeping a lookout, or for the alarms already on your boat.
+
+## Something wrong?
+
+Open an issue here and say what you ran and what it printed. Leave out your boat's position.
+
+## Licence
+
+The app's code is under Apache 2.0 and its words are under CC BY 4.0: see `LICENSE`, `LICENSE-WORDS` and `NOTICE` in `app/`. The licence for the recipes and everything else is still to be agreed.

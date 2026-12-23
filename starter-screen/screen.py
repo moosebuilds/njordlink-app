@@ -55,7 +55,7 @@ def page_data(boat, sources):
         try:
             drawn += tiles(reply, now, boat)
         except Exception as exc:  # an owner's tile file may fail in any way
-            print("%s failed: %r" % (name, exc), file=sys.stderr, flush=True)
+            print("%s failed: %s" % (name, br.fault_words(exc)), file=sys.stderr, flush=True)
             drawn.append({"title": name, "state": "no data", "value": "no data", "note": ""})
     drawn.sort(key=lambda t: ORDER.index(t["title"]) if t["title"] in ORDER else len(ORDER))
     return {"problem": problem, "tiles": drawn}

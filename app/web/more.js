@@ -1,0 +1,37 @@
+// The More page: the way in to everything that isn't a panel, and "Take the lot".
+
+import { openAsk } from "./ask-screen.js";
+import { h, openSheet } from "./draw.js";
+import { openSettings } from "./settings-screen.js";
+
+// Where the source can be downloaded. While this is empty the screen shows no link.
+export const SOURCE_URL = "";
+
+export const FOLDER = [
+  ["README.md", "How to run it, what each file does, how to add a panel"],
+  ["AGENTS.md", "The rules for an AI agent working on it"],
+  ["web", "The whole app. It runs as it is, with nothing to build"],
+  ["web/panels", "One short file for each panel"],
+  ["web/sources", "The pretend boats, and reading a boat over HTTP"],
+  ["examples", "Two panels written by chat assistants"],
+  ["LICENSE", "Apache 2.0, for the code"],
+  ["LICENSE-WORDS", "CC BY 4.0, for the words"],
+  ["NOTICE", "Who made it"],
+];
+
+function openLot() {
+  openSheet("Take the lot", () => [
+    h("p", {}, "This whole app is open. Here's the source, and the recipes."),
+    SOURCE_URL && h("p", {}, h("a", { href: SOURCE_URL, rel: "noreferrer" }, SOURCE_URL)),
+    h("dl.missing", {}, FOLDER.map(([name, what]) => h("div", {}, h("dt", {}, name), h("dd", {}, what)))),
+  ]);
+}
+
+export function drawMore(app) {
+  const row = (label, what, open) => h("li", {}, h("button.row", { type: "button", onclick: open }, h("b", {}, label), h("span", {}, what)));
+  return h("ul.rows", { "data-id": "more" },
+    row("Ask My Boat", "Questions she can answer from what she sends", () => openAsk(app)),
+    row("Settings", "What this app shows, names, alerts and units", () => openSettings(app)),
+    row("Add my own panel", "Written by any chat assistant, pasted in here", () => app.addPanel()),
+    row("Take the lot", "This whole app is open", openLot));
+}

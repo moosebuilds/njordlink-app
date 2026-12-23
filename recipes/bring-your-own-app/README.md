@@ -2,7 +2,7 @@
 
 You already have a web app running beside the boat. This lets you use it through Viam, with no VPN and nothing opened to the internet.
 
-Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 22 December 2026.
+Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 23 December 2026.
 
 What it does not do: [LIMITS.md](LIMITS.md).
 
@@ -14,7 +14,7 @@ From the top folder, with the pretend boat running (`python3 pretend-boat/preten
 python3 recipes/bring-your-own-app/checks/check.py
 ```
 
-It carries the starter screen through the same door your app would use.
+It carries the starter screen through the same door your app would use, and tries to get past the list of pages.
 
 ## What it needs from you
 

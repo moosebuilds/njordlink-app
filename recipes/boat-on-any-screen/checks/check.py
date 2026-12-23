@@ -29,14 +29,14 @@ SHOWS = [
 
 def check(boat):
     reply, problem = br.read("/readings", boat)
-    drawn = {t["title"]: t for t in answer.tiles(reply, time.time(), boat)}
+    now = time.time()
+    drawn = {t["title"]: t for t in answer.tiles(reply, now, boat)}
     wrong = []
     for title, names in SHOWS:
         shown = drawn.get(title)
-        if shown is None:
-            wrong.append("%s: no such tile" % title)
-        elif shown["state"] != "fresh":
-            wrong.append("%s: %s" % (title, shown["note"] or shown["state"]))
+        fault = br.tile_fault(reply, now, [name for name, _ in names], shown)
+        if fault:
+            wrong.append("%s: %s" % (title, fault))
         else:
             numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", shown["value"])]
             sent = [reply["readings"][name]["value"] for name, _ in names]
@@ -49,7 +49,9 @@ def check(boat):
                     numbers[1] = sent[1] + (numbers[1] - sent[1] + 180) % 360 - 180
             if len(numbers) < len(sent) or any(
                     abs(n - s) > room for n, s, (_, room) in zip(numbers, sent, names)):
-                wrong.append("%s: shows %s, the boat sent %s" % (title, shown["value"], sent))
+                # What the tile shows stays out of this: tiles that got mixed up could hold the position.
+                private = any(name.startswith("position.") for name, _ in names)
+                wrong.append("%s: the tile does not show what the boat sent%s" % (title, "" if private else ", %s" % sent))
     if wrong:
         return "FAIL", "; ".join(([problem] if problem else []) + wrong)
     return "PASS", "%d tiles show what the boat sent" % len(SHOWS)

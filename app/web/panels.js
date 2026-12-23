@@ -1,0 +1,37 @@
+// Which panels to show, and in what order. To add one, write its file and put it in this list.
+//
+// A panel is {id, tab, size, needs, likes, title, draw}:
+//   needs   lists of reading names. The panel appears once every name in any one list has arrived.
+//   likes   names it also draws when they're there.
+//   size    roughly how tall it is, so the columns come out even.
+//   title   (app) => words
+//   draw    (app) => nodes. Called every second with fresh readings.
+
+import { visible } from "./kit.js";
+import alerts from "./panels/alerts.js";
+import around from "./panels/around.js";
+import battery from "./panels/battery.js";
+import batteryDay from "./panels/battery-day.js";
+import bilge from "./panels/bilge.js";
+import { port, starboard } from "./panels/engine.js";
+import forecast from "./panels/forecast.js";
+import supply from "./panels/supply.js";
+import switches from "./panels/switches.js";
+import tanks from "./panels/tanks.js";
+import where from "./panels/where.js";
+
+export const PANELS = [battery, batteryDay, supply, around, tanks, bilge, switches, port, starboard, where, forecast, alerts];
+export const TABS = { boat: "Boat", engine: "Engine", where: "Where", alerts: "Alerts" };
+
+/** The readings seen so far and the settings in, the panels to show out, in order, each with its tab. */
+export function choose(seen, settings) {
+  const left = visible(seen, settings);
+  const shown = PANELS.filter((panel) => {
+    // Hiding a thing never hides its alerts.
+    const names = panel.id === "alerts" ? seen : left;
+    return panel.needs.some((list) => list.every((name) => name in names));
+  });
+  // A boat with little aboard gets one page, not a row of tabs with one card behind each.
+  const alone = shown.filter((panel) => panel.id !== "alerts").length < 4 || !shown.some((panel) => panel.tab === "boat");
+  return shown.map((panel) => ({ ...panel, tab: alone ? "boat" : panel.tab }));
+}

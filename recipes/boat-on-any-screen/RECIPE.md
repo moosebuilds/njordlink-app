@@ -4,7 +4,7 @@ One page of tiles showing batteries, tanks, depth, wind and engines, readable on
 
 ## The goal
 
-Recipe version: 2026-12-22
+Recipe version: 2026-12-23
 
 The owner opens a page and sees their boat. A figure that is missing or old says so.
 
@@ -18,11 +18,11 @@ The owner opens a page and sees their boat. A figure that is missing or old says
 
 ## Proven on
 
-Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 22 December 2026. Those runs were on Linux with Python 3.12. An agent given only this folder built it the same day, on Linux with Python 3.15.
+Stage: Written, not run on a real box. It has been run against the pretend boat in this folder, on 23 December 2026. Those runs were on Linux with Python 3.12. An agent given only this folder built it on 22 December 2026, on Linux with Python 3.15.
 
 | Step | Status | On what and when, or why not |
 |---|---|---|
-| 1 to 4 | Proven against the pretend boat | 22 December 2026 |
+| 1 to 4 | Proven against the pretend boat | 23 December 2026 |
 | 5, 6 | Written, not run | no real box has been read |
 
 ## Ask the owner
@@ -49,8 +49,8 @@ A computer with Python 3.8 or later. Standard library only: nothing to install. 
 
 ### Against the pretend boat
 
-1. **Start the pretend boat.** In the owner's copy of this whole folder, run `python3 pretend-boat/pretend_boat.py` and leave it running.
-   Check: it prints `Pretend boat Alder: http://127.0.0.1:8765/readings  events: none`.
+1. **Start the pretend boat.** In `my-boat`, the owner's copy of this whole folder, run `python3 pretend-boat/pretend_boat.py` and leave it running.
+   Check: it prints `Pretend boat Sea Breeze: http://127.0.0.1:8765/readings  events: none`.
 2. **Open the starter screen.** Run `python3 starter-screen/screen.py` and open http://127.0.0.1:8766/ on the same computer.
    Check: the page says `Live` and shows two tiles, Position and Speed.
 3. **Add the tiles.** Stop the screen. In `answer/tiles.py`, delete the lines for what the owner's boat has not got, and put the rest in the order they asked for. To put a tile above Position and Speed, name the tiles in `ORDER` in `starter-screen/screen.py`. Run `python3 starter-screen/screen.py --add recipes/boat-on-any-screen/answer/tiles.py`.
@@ -60,7 +60,7 @@ A computer with Python 3.8 or later. Standard library only: nothing to install. 
 
 ### With a real box
 
-5. **Point it at the box.** Follow "Moving to a real box" in `AGENTS.md`. What the box sends is UNMEASURED, so save a real reply and show the owner before changing anything.
+5. **Point it at the box.** Follow "Moving to a real box" in `AGENTS.md`. What the box sends is UNMEASURED, so save a real reply through `starter-screen/hide_position.py`, which takes the position out, and show the owner before changing anything.
    Check: each name in `pretend-boat/MESSAGE_SHAPE.md` that this recipe uses is matched to something the box sent, with its unit and its time, or reported as missing.
 6. **Human step: Compare with the boat.** The owner reads each tile beside the boat's own display.
    Check: each pair of figures, written down. Without the owner aboard, UNCONFIRMED.
