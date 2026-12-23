@@ -76,4 +76,4 @@ Open an issue here and say what you ran and what it printed. Leave out your boat
 
 ## Licence
 
-The app's code is under Apache 2.0 and its words are under CC BY 4.0: see `LICENSE`, `LICENSE-WORDS` and `NOTICE` in `app/`. The licence for the recipes and everything else is still to be agreed.
+Everything here is open. The code is under Apache 2.0 (`LICENSE`) and the words are under CC BY 4.0 (`LICENSE-WORDS`). You can use it, change it and share it, as long as you keep the notices. `NOTICE` says who made it.
