@@ -2,16 +2,11 @@
 
 This source decodes NMEA 2000 frames from a NjordLINK+ box in the browser, read-only. It never writes or sends a frame to the boat's network.
 
-## Connecting Viam's TypeScript SDK (written, not run)
+## How it's joined to Viam
 
-`real_box.js` takes a function that fetches the box's reply so it carries no Viam dependency itself. Connect it with Viam's `SensorClient` as documented at `https://docs.viam.com/build-apps/tasks/connect-to-machine/`:
+`sources/real_box.js` takes a function that fetches the box's reply, so it carries no Viam code. `sources/viam.js` gives it one when the page has been joined to Viam, which `connect.js` in the package's `box/viam-app/` does. It signs in with the cookie Viam's hosting leaves, asks the machine for its sensors, and reads the first one that sends NMEA 2000 messages, trying `all-pgn` first.
 
-```js
-// WRITTEN, NOT RUN against a live Viam machine.
-const sensor = new VIAM.SensorClient(machine, "<your-sensor-name>");
-const source = createRealBoxSource(() => sensor.getReadings());
-source.start(onReadings);
-```
+**Run on 23 December 2026**, in Chromium and WebKit, against a pretend box and against a test box, with no change to the app between them. **WRITTEN, NOT RUN** against a shop-bought NjordLINK+, or on Viam's own hosting.
 
 ## Software version check (2025 recording — not compared with a new box)
 
@@ -35,6 +30,7 @@ NMEA 2000 instance numbers are set by the boat's installer and vary between vess
 - **Engines (PGNs 127488, 127489):** instance `0` maps to `engine.port`, instance `1` maps to `engine.starboard`. A single engine arrives as `engine.port` and the app labels it **Engine**.
 - **Batteries (PGNs 127506, 127508):** instance `0` maps to `battery.house`, instance `1` maps to `battery.start`.
 - **Port and starboard or house and start are swapped on some boats.** Both can be renamed in the app's settings without changing the decoder.
+- **Batteries numbered 2 or more** are read, but no panel shows them yet.
 - **Tanks (PGN 127505):** grouped by fluid type (`fuel`, `water`, `waste` for black water, `grey`, `livewell`, `oil`, `gasoline`) and instance (`tank.fuel.level` for instance 0, `tank.fuel.<n>.level` for further tanks).
 - **Switches (PGN 127501):** read-only (`switch.<bank>.<n>`, `on/off`).
 
@@ -60,7 +56,7 @@ The four AIS messages (PGNs 129038, 129039, 129794, 129809) also track identical
 |---|---|---|
 | Raw frame | `"1F112-00": "<base64>"` | a NjordLINK+ in July 2025 |
 | Translated, spaced names | `"127508-8-3": {"Voltage": 13.14, ...}`, degrees, Celsius and bar | Viam's own boat reader: stored from a NjordLINK+ in November 2026, and sent by the version Viam gave out on 23 December 2026, fed made-up messages |
-| Translated, joined-up names | `"127508-8": {"voltage": 13.14, ...}`, radians, kelvin and pascals | a test box running a newer Signal K server, read through Viam in December 2026 |
+| Translated, joined-up names | `"127508-8": {"voltage": 13.14, ...}`, radians, kelvin and pascals | a test box running a newer Signal K server, read by this app through Viam in December 2026 |
 
 **Which form a NjordLINK+ bought today sends is UNMEASURED.** The spaced one is likely, because it's what Viam's current reader sends. `web/sources/named_messages.js` reads the two translated ones. Pressures in the joined-up form are UNMEASURED.
 

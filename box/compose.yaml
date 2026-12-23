@@ -1,0 +1,30 @@
+# Run these from this folder. README.md says what each does.
+#   docker compose run --rm tools login
+#   docker compose run --rm tools setup
+#   docker compose up -d --build box app
+name: njordlink
+
+services:
+  box:                      # the pretend NjordLINK+. Leave it out if you have a real one
+    build: { context: ., target: box }
+    volumes: [ "box-keys:/box-keys:ro" ]
+    restart: unless-stopped
+
+  app:                      # the app, on this computer only
+    build: { context: ., target: tools }
+    command: [ "serve" ]
+    volumes: [ "app-key:/app-key:ro", "../app/web:/app:ro", "./viam-app:/viam-app:ro" ]
+    environment: [ APP_PORT ]
+    ports: [ "127.0.0.1:${APP_PORT:-8012}:8012" ]
+    restart: unless-stopped
+
+  tools:
+    build: { context: ., target: tools }
+    volumes: [ "owner-keys:/owner-keys", "app-key:/app-key", "box-keys:/box-keys", "../app/web:/app:ro", "./viam-app:/viam-app:ro" ]
+    environment: [ VIAM_API_KEY_ID, VIAM_API_KEY ]
+    profiles: [ tools ]
+
+volumes:                    # the keys live here, never in this folder
+  owner-keys:               # the sign-in to Viam. Only `tools` sees it
+  app-key:                  # the app's key to one machine
+  box-keys:                 # the pretend box's own key

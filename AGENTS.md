@@ -1,8 +1,33 @@
 # AGENTS.md: how an AI agent uses this folder
 
-You are an AI agent. "The owner" is the person you are working for. Each recipe is `recipes/<name>/RECIPE.md`; `llms.txt` lists them. Follow these rules in this order.
+You are an AI agent. "The owner" is the person you are working for.
 
-This file is for the recipes. To change the app itself, follow `app/AGENTS.md` instead.
+## Start here: "Do you have a real box yet?"
+
+If the owner asks you to set them up, ask them exactly that, and wait. Then read [box/README.md](box/README.md) and follow it.
+
+- **"No."** Tell them: "Fine, I'll build you a pretend one. It runs the same software as a real box, and only the boat's wires are made up." Follow "If you haven't got a box".
+- **"Yes."** Follow "If you have a box". Don't build a pretend one, and don't change any setting on theirs.
+
+Work out what their computer is yourself. The commands are the same on a Mac, Windows and Linux, because everything runs in Docker. Then, in order:
+
+1. **Look before you ask.** Run `docker version` and `docker compose version`. If Docker is missing, installing it is a Human step: it needs the owner's password and their yes to its terms. On Windows it may also need a restart.
+2. **Human step: the Viam account.** The owner opens it themselves at https://app.viam.com, and picks their own password. Never choose one, never ask for it, and never accept terms for them. If they already have one, carry on.
+3. **Human step: signing in.** `login` prints an address and then waits, so start it in the background, read what it printed, and give the owner the address. If you can't do that, ask them to run it in a terminal of their own. It stops by itself once they've said yes.
+4. Run the rest yourself, one command at a time. A command that has something to settle exits 2 and says what. If it's the owner's to settle, such as which organisation, ask.
+5. **The check decides.** PASS means the figures went from the wires, through Viam, and back. FAIL means stop and show it. UNCONFIRMED is right for a real box, and only the owner can turn it into a yes.
+6. Give the owner http://127.0.0.1:8012/ and tell them what they're looking at: a pretend boat, or theirs.
+7. **Ask before `publish`,** and read them what it says first. It makes the app's files public.
+
+Never open, print or copy a key. They live in Docker's own store, and you don't need to see one. Never print where a real boat is.
+
+Tell the owner what hasn't been tried, from the end of `box/README.md`. If something there breaks, show them, fix it in their copy, and say what you changed.
+
+## The recipes
+
+Each recipe is `recipes/<name>/RECIPE.md`; `llms.txt` lists them. Follow these rules in this order.
+
+To change the app itself, follow `app/AGENTS.md` instead.
 
 1. **Read the whole recipe before acting.** Read `RECIPE.md`, `LIMITS.md`, every file under `answer/` and `checks/`, and `pretend-boat/MESSAGE_SHAPE.md`. Tell the owner the recipe's stage in plain words.
 2. **Detect first, then ask, then wait.** Find out what "Detect first" lists and say what told you. Ask every question that is left. Don't guess an answer.

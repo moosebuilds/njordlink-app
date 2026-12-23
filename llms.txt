@@ -1,6 +1,10 @@
-# NjordLINK+ recipes
+# The NjordLINK app, a pretend box, and recipes
 
-> Five read-only recipes an AI agent can build for a boat owner, and a pretend boat to build them against. No boat, box or account needed. Read AGENTS.md first.
+> An app that shows a boat's readings, a pretend NjordLINK+ that runs the real software in Docker and joins the owner's Viam account, and five read-only recipes. Read AGENTS.md first: it starts with "Do you have a real box yet?"
+
+## The app and the box
+
+- [box/README.md](box/README.md): build the pretend box, or point the app at a real one, through Viam.
 
 ## Recipes
 

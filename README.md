@@ -1,18 +1,27 @@
 # The NjordLINK app, and recipes to go with it
 
-This is the source for boat owners: the whole app, five recipes for your own AI agent, and a pretend boat to try them on. You don't need a boat, a box or an account to start.
+This is the source for boat owners: the whole app, a pretend box to run it on until you have a real one, and five recipes for your own AI agent. You don't need a boat or a box to start.
 
 A NjordLINK+ is a box that reads a boat's NMEA 2000 network. The app looks at what the box sends and builds its own pages from it.
 
-**None of this has been run on a real box yet.** It has run on pretend boats only.
+**None of this has been run on a shop-bought box yet.** The app has read a pretend box and a test box through Viam, the way it would read yours.
+
+## Do you have a real box yet?
+
+Either way, give this folder to your AI agent and say: **"Read AGENTS.md, then set me up."** It asks you that question first.
+
+- **No.** It builds a pretend NjordLINK+ on your computer. The box runs the real software and joins your real Viam account. Only the boat's wires are made up.
+- **Yes.** It points the same app at your box, through your Viam account.
+
+To do it by hand, follow [box/README.md](box/README.md).
 
 ## Get a copy
 
 Press the green **Code** button, then **Download ZIP**, and unpack it. If you use Git, clone it instead.
 
-You need a computer with Python 3.8 or later, and nothing else to install. On Windows, type `py` where you see `python3`.
+The box needs Docker and a Viam account. Everything below needs only Python 3.8 or later. On Windows, type `py` where you see `python3`.
 
-## Try the app
+## Look at the app without a box
 
 From this folder:
 
@@ -55,19 +64,20 @@ To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows
 | Folder | What it is |
 |---|---|
 | `app/` | The whole app. It runs as it is, with nothing to build |
+| `box/` | The pretend box, and what joins the app to a box through Viam |
 | `recipes/` | The five recipes, each with a worked answer and a check |
-| `pretend-boat/` | A program that behaves like a boat |
+| `pretend-boat/` | A much simpler stand-in, for the recipes only. It has no Viam in it |
 | `starter-screen/` | The page of tiles the recipes add to |
 | `TEMPLATE/` | The form for writing a new recipe |
 
 ## What to know first
 
 - Everything here only reads. Nothing switches, starts or sends anything on a boat.
-- The app can read a box's messages, but that part was written from messages saved in 2025 and 2026, and isn't joined up to the app yet. [app/REAL_BOX.md](app/REAL_BOX.md) has the detail.
-- What a NjordLINK+ bought today sends is **UNMEASURED**: nobody has recorded one for this project. In the recipes, the one place that would change is kept small and marked (`read` in `starter-screen/boat_reader.py`).
+- What a NjordLINK+ bought today sends is **UNMEASURED**: nobody has recorded one for this project. The app reads the three forms seen so far. [app/REAL_BOX.md](app/REAL_BOX.md) has the detail.
+- The recipes read `pretend-boat/` only. In them, the one place that would change for a box is kept small and marked (`read` in `starter-screen/boat_reader.py`).
 - The app's alerts work only while it's open.
 - Whether you can get a key to your own box, or add a program to it, is a question for the maker. Ask before you buy a box for this.
-- Run on Linux with Python 3.12. Mac and Windows have not been tried.
+- Run on Linux. Mac and Windows have not been tried.
 - It is no substitute for keeping a lookout, or for the alarms already on your boat.
 
 ## Something wrong?

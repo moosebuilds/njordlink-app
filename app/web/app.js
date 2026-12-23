@@ -14,6 +14,7 @@ import { openSettings } from "./settings-screen.js";
 import { BOATS } from "./sources/boats.js";
 import { httpBoat } from "./sources/http.js";
 import { pretendBoat } from "./sources/pretend.js";
+import { viamBoat } from "./sources/viam.js";
 
 const QUIET = 10; // seconds without an answer before the chip says so
 const REFRESH = 300; // seconds a stored history is used for
@@ -21,7 +22,10 @@ const KEPT = 2000; // samples of each reading held since the page opened
 
 const asked = new URLSearchParams(location.search);
 const address = asked.get("source") || "";
-const source = /^https?:\/\//i.test(address) ? httpBoat(address) : pretendBoat(asked.get("boat"));
+const joined = window.BOAT_VIA_VIAM; // there only when the page is joined to Viam
+const source = /^https?:\/\//i.test(address) ? httpBoat(address)
+  : joined && !asked.has("boat") ? viamBoat(joined)
+  : pretendBoat(asked.get("boat"));
 const book = readSettings(source);
 const samples = {};
 const histories = {};
@@ -109,6 +113,7 @@ function remember() {
 function pickBoat() {
   openSheet("Pretend boats", () => [
     h("p", {}, "Each has different kit aboard. The app builds itself from what it finds."),
+    joined && h("button.row", { type: "button", onclick: () => { location.search = ""; } }, h("b", {}, "The box on Viam")),
     h("ul.rows", {}, BOATS.map((boat) => h("li", {}, h("button.row", {
       type: "button", "aria-pressed": String(boat.id === source.id), onclick: () => { location.search = `?boat=${boat.id}`; },
     }, h("b", {}, boat.name), h("span", {}, boat.about))))),

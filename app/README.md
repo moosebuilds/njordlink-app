@@ -24,6 +24,8 @@ python3 pretend-boat/pretend_boat.py
 
 Then open <http://127.0.0.1:8000/?source=http://127.0.0.1:8765>. The boat's program has to send `Access-Control-Allow-Origin`, as that one does, or the browser won't let this page read it.
 
+To read a box through Viam, real or pretend, follow [the box guide](../box/README.md) in the folder above. It adds Viam's library and one small file to this page. The app itself doesn't change.
+
 ## What it does
 
 - Panels find themselves. One appears when the readings it needs first arrive. A reading that never arrives leaves no gap.
@@ -55,7 +57,7 @@ All in `web/`:
 | `alerts.js` | Which alerts are up. It touches nothing on the page, so it can run on a box too |
 | `ask.js`, `ask-screen.js` | The questions and their answers, and the screen for them |
 | `first-run.js`, `more.js` | The first look at a new boat, and the More page |
-| `sources/` | Where readings come from: the pretend boats, or a boat over HTTP |
+| `sources/` | Where readings come from: the pretend boats, a boat over HTTP, or a box through Viam |
 | `own/` | Panels the owner adds: the message, the locked frame, and the shelf they sit on |
 | `demo.json` | What a show page needs to know. See below |
 

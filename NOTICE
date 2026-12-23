@@ -4,4 +4,7 @@ Copyright 2026 The NjordLINK app contributors
 The code is licensed under the Apache License, Version 2.0. See LICENSE.
 The words are licensed under CC BY 4.0. See LICENSE-WORDS.
 
+box/viam-app/vendor/viam-sdk.js is Viam's TypeScript SDK 0.81.1, unchanged, from Viam Inc.
+It is under the Apache License, Version 2.0: see box/viam-app/vendor/LICENSE.
+
 app/NOTICE says who wrote the example panels in app/examples/.
