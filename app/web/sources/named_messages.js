@@ -2,12 +2,12 @@
 // Read-only and pure: it turns a message into app readings and never builds or sends one.
 //
 // Two spellings are known. Both use the key "<PGN>-<source>" or "<PGN>-<source>-<instance>", in decimal.
-//   "Wind Angle": 163.46   spaced names, angles in degrees, temperatures in Celsius.
-//                          Viam's own boat reader stored these from a NjordLINK+ in November 2026.
-//   "windAngle": 2.85      joined-up names, angles in radians, temperatures in kelvin.
+//   "Wind Angle": 163.46   spaced names, angles in degrees, temperatures in Celsius, pressures in bar.
+//                          Viam's own boat reader sends these. It was run on made-up messages of known size
+//                          on 23 December 2026 (0.3.26 and 0.3.27-rc1) to measure the units.
+//   "windAngle": 2.85      joined-up names, angles in radians, temperatures in kelvin, pressures in pascals.
 //                          Newer Signal K servers name the fields this way.
-// Speeds are metres a second and pressures pascals in both, as the public CANboat database defines them.
-// No saved message had an engine running, so the pressures are UNMEASURED.
+// Speeds are metres a second in both. The pascals come from the public CANboat database and are UNMEASURED here.
 
 import { FLUID_TYPES, TEMP_SOURCES } from "./nmea2000.js";
 
@@ -64,6 +64,7 @@ function reader(message) {
       const rounded = round(deg, 2);
       return rounded >= 360 ? 0 : rounded;
     },
+    kilopascals: (value) => (isNumber(value) ? value * (joined ? 0.001 : 100) : null),
     celsius: (value) => (isNumber(value) ? (joined ? value - 273.15 : value) : null),
     /** Adds one reading if the value is a number inside its range. */
     add(name, value, unit, min, max, extra = {}, places = 2) {
@@ -87,7 +88,7 @@ function engineRapid(r) {
   if (n === null) return;
   const engine = `engine.${named(n, "port", "starboard")}`;
   r.add(`${engine}.rpm`, r.fields.speed, "rpm", 0, 12000);
-  r.add(`${engine}.boost_pressure`, scaled(r.fields.boostpressure, 0.001), "kPa", 0, 1000);
+  r.add(`${engine}.boost_pressure`, r.kilopascals(r.fields.boostpressure), "kPa", 0, 1000);
   r.add(`${engine}.tilt`, r.fields.tilttrim, "%", -100, 100);
 }
 
@@ -96,14 +97,14 @@ function engineDynamic(r) {
   const n = instance(f.instance, ENGINE_BY_NAME);
   if (n === null) return;
   const engine = `engine.${named(n, "port", "starboard")}`;
-  r.add(`${engine}.oil_pressure`, scaled(f.oilpressure, 0.001), "kPa", 0, 2000);
+  r.add(`${engine}.oil_pressure`, r.kilopascals(f.oilpressure), "kPa", 0, 2000);
   r.add(`${engine}.oil_temperature`, r.celsius(f.oiltemperature), "C", -40, 250);
   r.add(`${engine}.coolant`, r.celsius(f.temperature), "C", -40, 200);
   r.add(`${engine}.alternator_voltage`, f.alternatorpotential, "V", 0, 100);
   r.add(`${engine}.fuel_rate`, f.fuelrate, "L/h", 0, 2000);
   r.add(`${engine}.hours`, scaled(seconds(f.totalenginehours), 1 / 3600), "h", 0, 200000);
-  r.add(`${engine}.coolant_pressure`, scaled(f.coolantpressure, 0.001), "kPa", 0, 1000);
-  r.add(`${engine}.fuel_pressure`, scaled(f.fuelpressure, 0.001), "kPa", 0, 10000);
+  r.add(`${engine}.coolant_pressure`, r.kilopascals(f.coolantpressure), "kPa", 0, 1000);
+  r.add(`${engine}.fuel_pressure`, r.kilopascals(f.fuelpressure), "kPa", 0, 10000);
   r.add(`${engine}.load`, f.engineload, "%", 0, 125);
   r.add(`${engine}.torque`, f.enginetorque, "%", 0, 125);
 }

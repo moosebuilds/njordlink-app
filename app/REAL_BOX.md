@@ -59,10 +59,12 @@ The four AIS messages (PGNs 129038, 129039, 129794, 129809) also track identical
 | Form | Looks like | Where it was seen |
 |---|---|---|
 | Raw frame | `"1F112-00": "<base64>"` | a NjordLINK+ in July 2025 |
-| Translated, spaced names | `"127508-8-3": {"Voltage": 13.14, ...}`, degrees and Celsius | stored by Viam's own boat reader from a NjordLINK+ in November 2026 |
-| Translated, joined-up names | `"127508-8": {"voltage": 13.14, ...}`, radians and kelvin | a test box running a newer Signal K server, read through Viam in December 2026 |
+| Translated, spaced names | `"127508-8-3": {"Voltage": 13.14, ...}`, degrees, Celsius and bar | Viam's own boat reader: stored from a NjordLINK+ in November 2026, and sent by the version Viam gave out on 23 December 2026, fed made-up messages |
+| Translated, joined-up names | `"127508-8": {"voltage": 13.14, ...}`, radians, kelvin and pascals | a test box running a newer Signal K server, read through Viam in December 2026 |
 
-**Which form a NjordLINK+ bought today sends is UNMEASURED.** `web/sources/named_messages.js` reads the two translated ones. Their engine pressures are UNMEASURED too, because no engine was running in any saved message.
+**Which form a NjordLINK+ bought today sends is UNMEASURED.** The spaced one is likely, because it's what Viam's current reader sends. `web/sources/named_messages.js` reads the two translated ones. Pressures in the joined-up form are UNMEASURED.
+
+Viam's reader keeps one message for each sender and number. If one device numbers its fuel, water and waste tanks all 0, only the last one arrives.
 
 A translated message carries a time to the minute, or year 1 if the box has none. With a real time, a message that hasn't changed for 2 minutes is marked old.
 
