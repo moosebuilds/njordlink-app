@@ -1,10 +1,11 @@
 // A pretend boat that runs in the browser. The same three functions as every other source:
-// start(onReadings), stop() and history(name, hours).
+// start(onReadings), stop() and history(name, hours). Her switches work too, here in the page: ask(name, on).
 
 import { TABLE } from "../readings.js";
 import { BOATS } from "./boats.js";
 
 const EVERY = 2000; // milliseconds between readings
+const TURNS = 400; // milliseconds a switch takes
 const FROM_INTERNET = /^(forecast|tide)\./;
 // What an engine reads when it's stopped. Both warmed up from cold twelve minutes ago.
 const COLD = { rpm: 0, coolant: 17, oil_pressure: 0, load: 0, throttle: 0, fuel_rate: 0, voltage: 12.7, boost: 0, intake: 17 };
@@ -33,6 +34,7 @@ export function pretendBoat(id) {
   let tell;
   let event = null;
   let eventBegan = 0;
+  const switched = {}; // what's been switched since the page opened
 
   /** Where she lies, `hours` before now. */
   function place(now, hours = 0) {
@@ -57,6 +59,7 @@ export function pretendBoat(id) {
       put(name, size ? tidy(value + wander(name, now - began, size)) : value, reference);
     }
     for (const [name, from] of Object.entries(boat.times || {})) put(name, began + from);
+    for (const [name, on] of Object.entries(switched)) put(name, on);
     return out;
   }
 
@@ -89,6 +92,10 @@ export function pretendBoat(id) {
     stop() {
       clearInterval(timer);
       tell = null;
+    },
+    async ask(name, on) {
+      if (!/^switch\./.test(name) || !Object.hasOwn(boat.readings, name)) throw new Error("she has no such switch");
+      setTimeout(() => { switched[name] = on; send(); }, TURNS);
     },
     async history(name, hours) {
       const now = Date.now() / 1000;

@@ -1,10 +1,18 @@
 // Joins the app to a box through Viam. Runs before app.js and leaves it one thing: window.BOAT_VIA_VIAM.
-// It asks the box what sensors it has, and asks those for their readings. Nothing here can change anything aboard.
+// It asks the box what sensors it has, asks them all for their readings, and hands the app one reply made of theirs.
+// It can also ask for one switch to go on or off, by a name the box itself has just sent. It can send nothing else, and it
+// never sends by itself: ask() runs when the app calls it, once for each call.
 (() => {
   "use strict";
   const PREFERRED = "all-pgn"; // the sensor's name in the settings this package and Digital Yacht's 2025 ones use
   const GIVE_UP = 30000; // milliseconds for the link and an answer. The app says it's quiet long before this
+  const ONE_SENSOR = 6000; // for one sensor's answer. The app waits 10 s for them all, so a stuck one can't cost it the rest
+  const LOOK_AGAIN = 60000; // between looks for a sensor that's new, or that has sent the app nothing yet
   const MESSAGE = /^(\d{5,6}-\d+(-\d+)?|[0-9a-f]{4,5}-[0-9a-f]{2})$/i; // how a sensor that sends NMEA 2000 messages names them
+  const SENDER = "sender"; // the part of those settings that puts a message on the boat's network
+  const BANK_SAYS = 127501; // NMEA 2000: a bank of up to 28 switches says how each one is
+  const BANK_ORDER = 127502; // the order that changes it
+  const ONE_ORDER = 8000; // for the box to take an order. The app says "No answer" at 10 s
 
   /** Viam signs the owner in, then leaves the machine's address and key in a cookie named by the machine. */
   function signedIn() {
@@ -13,7 +21,8 @@
       const [name, ...value] = part.trim().split("=");
       try {
         const it = JSON.parse(decodeURIComponent(value.join("=")));
-        if (it?.hostname && it.credentials && [name, it.machineId, it.hostname].includes(wanted || name)) return it;
+        const whole = it?.hostname && typeof it.hostname === "string" && it.credentials && typeof it.credentials === "object";
+        if (whole && [name, it.machineId, it.hostname].includes(wanted || name)) return it;
       } catch { /* somebody else's cookie */ }
     }
     return null;
@@ -28,6 +37,7 @@
   }
 
   let link = null;
+  let latest = null; // the link the last reply came over, with the switches in it
 
   async function dial() {
     const robot = await sdk.createRobotClient({
@@ -37,31 +47,119 @@
       dialTimeoutMs: 20000,
       noReconnect: true,
     });
-    const names = (await robot.resourceNames()).filter((r) => r.type === "component" && r.subtype === "sensor").map((r) => r.name);
-    names.sort((a, b) => (b === PREFERRED) - (a === PREFERRED));
-    return { robot, sensors: names.map((name) => new sdk.SensorClient(robot, name)), found: null };
+    const on = { robot, sensors: [], sender: null, looked: 0, switches: new Map() };
+    await look(on);
+    return on;
   }
 
-  function within(call) {
+  /** See what sensors the box has now: a program may have been sent to it since. `useful` is one the app has had something from. */
+  async function look(on) {
+    on.looked = Date.now();
+    const { robot } = on;
+    const parts = (await robot.resourceNames()).filter((r) => r.type === "component");
+    const names = parts.filter((r) => r.subtype === "sensor").map((r) => r.name);
+    names.sort((a, b) => (b === PREFERRED) - (a === PREFERRED));
+    on.sensors = names.map((name) => on.sensors.find((one) => one.name === name)
+      || { name, sensor: new sdk.SensorClient(robot, name), useful: false, asked: 0 });
+    on.sender = parts.some((r) => r.subtype === "generic" && r.name === SENDER) ? new sdk.GenericComponentClient(robot, SENDER) : null;
+  }
+
+  function within(call, limit = GIVE_UP) {
     let timer;
-    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("no answer from the box")), GIVE_UP); });
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("no answer from the box")), limit); });
     return Promise.race([call, late]).finally(() => clearTimeout(timer));
   }
 
-  /** The first sensor that sends NMEA 2000 messages is the one, and it's kept for as long as the link lasts. */
-  async function ask(on) {
-    if (on.found) return on.found.getReadings();
-    let problem = new Error("the box has no sensor that sends NMEA 2000 messages");
-    for (const sensor of on.sensors) {
-      try {
-        const reply = await sensor.getReadings();
-        if (Object.keys(reply).some((key) => MESSAGE.test(key))) {
-          on.found = sensor;
-          return reply;
-        }
-      } catch (error) { problem = error; }
+  /** An app reading comes as { value, unit, at }. sources/real_box.js in the app knows the names and checks each one. */
+  const isReading = (it) => typeof it?.unit === "string" && "value" in it;
+
+  /** The bank a 127501 message is from and the switches it speaks for, or null. It comes translated or as a raw frame. */
+  function bankIn(key, it) {
+    try {
+      let bank;
+      let known;
+      if (typeof it === "string") {
+        if (parseInt(key, 16) !== BANK_SAYS) return null;
+        const bytes = Uint8Array.from(atob(it), (c) => c.charCodeAt(0));
+        const length = bytes[24] + bytes[25] * 256; // a 32-byte heading, with the message's length in it, then the message
+        const said = bytes.slice(32, 32 + Math.min(length, 8));
+        bank = said[0];
+        known = (n) => (said[1 + ((n - 1) >> 2)] >> (2 * ((n - 1) % 4)) & 3) < 2 && 1 + ((n - 1) >> 2) < said.length;
+      } else {
+        if (it?.pgn !== BANK_SAYS) return null;
+        const fields = Object.fromEntries(Object.entries(it).map(([name, value]) => [name.toLowerCase().replace(/[^a-z0-9]/g, ""), value]));
+        bank = fields.instance;
+        known = (n) => ["On", "Off"].includes(fields[`indicator${n}`]);
+      }
+      if (!Number.isInteger(bank) || bank < 0 || bank > 252) return null;
+      return { bank, numbers: Array.from({ length: 28 }, (_, i) => i + 1).filter(known) };
+    } catch {
+      return null; // not a message after all
     }
-    throw problem;
+  }
+
+  /** Every switch in a reply, by the name the app gives it, with where an order for it goes. */
+  function switchesIn(all, from) {
+    const there = new Map();
+    for (const [key, it] of Object.entries(all)) {
+      const said = MESSAGE.test(key) && bankIn(key, it);
+      if (said) said.numbers.forEach((n) => there.set(`switch.${said.bank}.${n}`, { bank: said.bank, n }));
+      // A program's own switch is switch.<id>. An id is never a number alone.
+      const id = /^switch\.(?=[0-9_]*[a-z_])([a-z0-9_]+)$/.exec(key)?.[1];
+      if (id && it?.unit === "on/off" && typeof it.value === "boolean") there.set(key, { id, sensor: from[key] });
+    }
+    return there;
+  }
+
+  /** Every useful sensor's answer, side by side, as one reply. One that fails loses only its own part. */
+  async function ask(on) {
+    const now = Date.now();
+    if (now - on.looked >= LOOK_AGAIN) look(on).catch(() => {}); // what it finds is asked next time
+    const due = on.sensors.filter((one) => one.useful || now - one.asked >= LOOK_AGAIN);
+    let problem = new Error("the box has no sensor that sends anything this app can read");
+    const replies = await Promise.all(due.map(async (one) => {
+      one.asked = now;
+      const { sensor } = one;
+      try {
+        const reply = await within(sensor.getReadings(), ONE_SENSOR);
+        one.useful ||= Object.entries(reply).some(([key, it]) => MESSAGE.test(key) || isReading(it));
+        return one.useful ? { sensor, reply } : null;
+      } catch (error) {
+        problem = error;
+        return null;
+      }
+    }));
+    const answered = replies.filter(Boolean);
+    if (!answered.length) throw problem;
+    const all = {};
+    const from = {};
+    for (const { sensor, reply } of answered) {
+      for (const [key, it] of Object.entries(reply)) {
+        // The first sensor to send a message keeps it. Of two readings with one name, the later one is right.
+        if (Object.hasOwn(all, key) && (MESSAGE.test(key) || !(it?.at > all[key]?.at))) continue;
+        all[key] = it;
+        from[key] = sensor;
+      }
+    }
+    on.switches = switchesIn(all, from);
+    latest = on;
+    return all;
+  }
+
+  /** Ask for one switch to go on or off. It says only that the box took the order: a later reading says if she did it. */
+  async function order(name, on) {
+    const box = latest;
+    const it = box?.switches.get(name);
+    if (!it || typeof on !== "boolean") throw new Error("the box has no such switch");
+    const numbered = it.n !== undefined;
+    const sensor = numbered ? box.sender : it.sensor;
+    if (!sensor) throw new Error("the box has no sender");
+    // An order names one switch. Every other one in the bank goes as "leave it alone".
+    const command = numbered
+      ? { pgn: BANK_ORDER, src: 255, fields: { Instance: it.bank, [`Switch${it.n}`]: on ? "On" : "Off" } }
+      : { switch: it.id, on };
+    const reply = await within(sensor.doCommand(command), ONE_ORDER);
+    if (reply?.[numbered ? "sent" : "asked"] !== true) throw new Error("the box didn't take it");
   }
 
   window.BOAT_VIA_VIAM = {
@@ -71,11 +169,14 @@
       try {
         return await within(mine.then(ask));
       } catch (error) {
-        if (link === mine) link = null; // dial again next time
+        if (link === mine) link = latest = null; // dial again next time
         mine.then(({ robot }) => robot.disconnect()).catch(() => {});
         console.warn("Viam:", String(error?.message || error).replaceAll(machine.credentials.payload, "<key>"));
         throw error;
       }
     },
+    ask: order,
+    /** False when a numbered switch has nothing to send its order: the box has no `sender`. */
+    canAsk: (name) => !latest || latest.switches.get(name)?.n === undefined || Boolean(latest.sender),
   };
 })();

@@ -1,0 +1,23 @@
+{
+  "id": "victron-gx",
+  "label": "Victron GX, over the network",
+  "ask": "Is there a Victron GX aboard, such as a Cerbo GX? If so, pick this and leave out the Victron battery monitor and Victron solar charger. Those read the same battery and the same panels by cable, so with both you'd have one battery twice. Pick one way or the other.",
+  "buy": "Nothing, if the GX is on the same network as the box. Turn on Modbus TCP at the GX, under Settings, Integrations, Modbus TCP Server (Settings, Services on older ones), and give the GX an address that doesn't change. The app shows none of its relays until you name one in the \"relays\" setting. A relay can start a generator, so first say what each one does. Name only one that is set to Manual at the GX and is safe to press.",
+  "plug": "network",
+  "port": "127.0.0.1:18502",
+  "component": {
+    "name": "victron-gx",
+    "model": "gx",
+    "attributes": {
+      "address": "127.0.0.1:18502",
+      "relays": [{ "relay": 1, "label": "Deck lights" }, { "relay": 2, "label": "Water heater" }]
+    }
+  },
+  "stage": "Runs on the pretend GX. Not tried on a Victron.",
+  "sources": [
+    "https://www.victronenergy.com/live/ccgx:modbustcp_faq",
+    "https://github.com/victronenergy/dbus_modbustcp/blob/master/CCGX-Modbus-TCP-register-list.xlsx",
+    "https://github.com/victronenergy/dbus_modbustcp/blob/master/mappings.cpp",
+    "https://www.victronenergy.com/media/pg/Cerbo_GX/en/configuration.html"
+  ]
+}

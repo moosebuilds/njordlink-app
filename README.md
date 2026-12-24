@@ -10,10 +10,12 @@ A NjordLINK+ is a box that reads a boat's NMEA 2000 network. The app looks at wh
 
 Either way, give this folder to your AI agent and say: **"Read AGENTS.md, then set me up."** It asks you that question first.
 
-- **No.** It builds a pretend NjordLINK+ on your computer. The box runs the real software and joins your real Viam account. Only the boat's wires are made up.
+- **No.** Say what's aboard, such as a Yanmar, a Victron or some smart plugs, and it builds a pretend NjordLINK+ on your computer with one of each. The box runs the real software and joins your real Viam account. Only the boat's wires and plugs are made up. When your real box arrives, the same programs move to it.
 - **Yes.** It points the same app at your box, through your Viam account.
 
-To do it by hand, follow [box/README.md](box/README.md).
+It does every step it can. You answer its questions, type your own passwords, and say yes to Docker's and Viam's terms.
+
+To do it by hand, follow [box/README.md](box/README.md), which has the list of what you can pick.
 
 ## Get a copy
 
@@ -64,7 +66,7 @@ To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows
 | Folder | What it is |
 |---|---|
 | `app/` | The whole app. It runs as it is, with nothing to build |
-| `box/` | The pretend box, and what joins the app to a box through Viam |
+| `box/` | The pretend box, a connector for each thing you can pick, a place for programs of your own, and what joins the app to a box through Viam |
 | `recipes/` | The five recipes, each with a worked answer and a check |
 | `pretend-boat/` | A much simpler stand-in, for the recipes only. It has no Viam in it |
 | `starter-screen/` | The page of tiles the recipes add to |
@@ -72,7 +74,7 @@ To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows
 
 ## What to know first
 
-- Everything here only reads. Nothing switches, starts or sends anything on a boat.
+- The recipes only read. The app can also ask for a switch to go on or off, once the owner has turned that on. Nothing here steers, starts an engine, or works a windlass, thruster or gas valve.
 - What a NjordLINK+ bought today sends is **UNMEASURED**: nobody has recorded one for this project. The app reads the three forms seen so far. [app/REAL_BOX.md](app/REAL_BOX.md) has the detail.
 - The recipes read `pretend-boat/` only. In them, the one place that would change for a box is kept small and marked (`read` in `starter-screen/boat_reader.py`).
 - The app's alerts work only while it's open.

@@ -2,7 +2,7 @@
 // picture, so they stay the same size on any screen.
 
 import { h, openSheet, s } from "./draw.js";
-import { clock, inUnits, labelOf, TABLE, words } from "./readings.js";
+import { clock, inUnits, labelOf, specOf, words } from "./readings.js";
 
 const WIDTH = 300;
 const HEIGHT = 100;
@@ -36,9 +36,9 @@ function curve(spots) {
 /** points: [{at, value}], oldest first. */
 export function chart(name, points, hours, now, units) {
   if (points.length < 2) return h("p.note", {}, "Nothing stored for this yet. It fills in while the app is open.");
-  const to = inUnits(TABLE[name][0], units);
+  const to = inUnits(specOf(name)[0], units);
   const convert = (value) => value * to.times + to.plus;
-  const [low, middle, high] = scale(points.map((p) => convert(p.value)), TABLE[name][0]);
+  const [low, middle, high] = scale(points.map((p) => convert(p.value)), specOf(name)[0]);
   const start = now - hours * 3600;
   const place = (p) => [
     Number((Math.min(1, Math.max(0, (p.at - start) / (now - start))) * WIDTH).toFixed(1)),

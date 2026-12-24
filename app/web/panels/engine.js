@@ -3,8 +3,9 @@
 import { h } from "../draw.js";
 import { figure, figures, read } from "../figure.js";
 
-const PARTS = [["coolant", "Coolant"], ["oil_pressure", "Oil pressure"], ["load", "Load"], ["throttle", "Throttle"],
-  ["fuel_rate", "Fuel rate"], ["voltage", "Battery"], ["boost", "Boost"], ["intake", "Intake air"], ["hours", "Hours"]];
+const PARTS = [["coolant", "Coolant"], ["oil_pressure", "Oil pressure"], ["oil_temperature", "Oil"], ["load", "Load"], ["throttle", "Throttle"],
+  ["fuel_rate", "Fuel rate"], ["fuel_pressure", "Fuel pressure"], ["coolant_pressure", "Coolant pressure"], ["voltage", "Battery"],
+  ["alternator_voltage", "Alternator"], ["boost", "Boost"], ["intake", "Intake air"], ["tilt", "Trim"], ["hours", "Hours"]];
 const WARM = 60; // C
 
 function doing(revs, coolant) {

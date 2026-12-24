@@ -1,6 +1,8 @@
 # The box, and the app on Viam
 
-This joins the app to a box through Viam, which is how a NjordLINK+ is reached from anywhere. If you haven't got a box yet, it builds a pretend one on your own computer first.
+This joins the app to a box through Viam, which is how a NjordLINK+ is reached from anywhere. If you haven't got a box yet, it builds a pretend one on your own computer first. You pick what's aboard, such as a Yanmar or a Victron, and each one gets a pretend plug.
+
+To have your AI agent do all of this, give it the whole package and say: "Read AGENTS.md, then set me up." The rest of this page is for doing it yourself.
 
 ## What's real and what isn't
 
@@ -8,13 +10,15 @@ This joins the app to a box through Viam, which is how a NjordLINK+ is reached f
 |---|---|---|
 | The boat's wires and the figures on them | **Made up**, by `wires.py` | Your boat |
 | The gateway chip, on `/dev/ttyAMA0` | **Played**, by `wires.py` | An iKonvert |
+| A plug you pick, such as an engine's | **Played**, by that connector's `pretend.py` | The real thing, on USB or your network |
+| The program that reads that plug | Real, sent through Viam | The same program |
 | The computer | Debian 12 in Docker | A Raspberry Pi |
 | Viam's program, `viam-server` | Real | Real |
 | Viam's boat reader, `viamboat` | Real, fetched by Viam | Real, fetched by Viam |
 | Your Viam account | Real | Real |
 | The app | Real | The same files |
 
-The settings are Digital Yacht's own shared ones from 2025, less the part that sends to the boat's network. A box sold today may have different ones, and nobody here has compared them.
+The settings are Digital Yacht's own shared ones from 2025, with the part that puts a message on the boat's network. The app gives it a switch to turn on or off, and nothing else. A box sold today may have different ones, and nobody here has compared them.
 
 ## What you need
 
@@ -24,43 +28,67 @@ The settings are Digital Yacht's own shared ones from 2025, less the part that s
 
 Nothing else gets installed on your computer.
 
+## What you can pick
+
+| What's aboard, and its name | It reads | It switches | A real box needs | What's been tried |
+|---|---|---|---|---|
+| NMEA 2000 instruments<br>`nmea2000` | Position, heading, course, speed, depth, wind, tanks and batteries | Nothing | Nothing to read it with, because the box has an NMEA 2000 plug. | These messages went through Viam's own reader on a pretend box on 23 December 2026. Not tried on a real box. |
+| Engine that's already on the NMEA 2000 network<br>`engine-nmea2000` | Revs, load, hours, fuel rate, oil pressure, coolant temperature and alternator volts | Nothing | Nothing, if the revs already show there. | These messages went through Viam's own reader on a pretend box on 23 December 2026. Not tried on a real engine. |
+| Yanmar, or any engine that talks J1939<br>`engine-j1939` | Revs, load, hours, fuel rate, oil pressure, coolant temperature, volts and faults | Nothing | An isolated USB CAN adapter that speaks slcan, with its end resistor switched off, and the plug that fits your engine. | Runs on the pretend plug. Not tried on an engine. |
+| Victron battery monitor<br>`victron-ve-direct` | House battery volts, amps and charge, and the start battery's volts | Nothing | Victron's own VE.Direct to USB cable, part ASS030530000. | Runs on the pretend cable. Not tried on a Victron. |
+| Victron solar charger<br>`victron-solar` | Solar watts now, and kilowatt-hours today | Nothing | Victron's own VE.Direct to USB cable, part ASS030530000. | Runs on the pretend cable. Not tried on a Victron. |
+| Victron GX, over the network<br>`victron-gx` | House battery volts, amps, watts and charge, solar watts, and shore power | Its relays, once you name them | Nothing, if the GX is on the same network as the box. | Runs on the pretend GX. Not tried on a Victron. |
+| Mastervolt batteries, charger and inverter<br>`mastervolt-nmea2000` | House battery volts, amps, charge, temperature and time left | Nothing | Mastervolt's MasterBus to NMEA 2000 interface (part 77031800), set up by somebody with Mastervolt's own program, MasterAdjust. | Checked only against the public message layouts. Not tried with Viam's reader or a real Mastervolt system. The app shows the house battery from it, and doesn't show the charger, inverter or shore power yet. |
+| Digital switching on the NMEA 2000 network<br>`n2k-switching` | Whether each switch is on | Up to 28 switches in each bank | Nothing, if it's already on the NMEA 2000 network. | These messages went both ways through Viam's own reader on a pretend box on 24 December 2026. Not tried on real switching. |
+| Wi-Fi plugs and relays<br>`wifi-plugs` | Whether each plug is on, and its watts if it measures them | Each plug or relay | A Shelly plug or relay of the second generation or later, or any plug that runs Tasmota, joined to the same Wi-Fi as the box. | Runs on three pretend plugs. Not tried on a real Shelly or Tasmota. A plug that wants a password can't be used yet, because passwords aren't handled. |
+
+The first one is always there. If you pick the Victron GX for a real boat, leave out the other two Victrons, which read the same battery and panels by cable. `docker compose run --rm tools connectors --json` gives every detail.
+
 ## If you haven't got a box
 
 Open a terminal in this folder.
 
-1. Sign in. It prints an address: open it, check the code matches, and say yes.
+1. Build. Do this again after every update, because an old build lacks the newer commands.
+
+   ```
+   docker compose build tools box app
+   ```
+
+2. Sign in. It prints an address: open it, check the code matches, and say yes.
 
    ```
    docker compose run --rm tools login
    ```
 
-2. Make the box in your account. It's called `pretend-njordlink`.
+3. Make the box in your account, with what you picked after `--with`. It's called `pretend-njordlink`.
 
    ```
-   docker compose run --rm tools setup
+   docker compose run --rm tools setup --with engine-j1939,wifi-plugs
    ```
 
-3. Start the box and the app.
+   Some of them are programs that Viam sends to the box, and those need a namespace. That's a short public name you choose once, in your organisation's settings on Viam's site. If you haven't got one, this stops and says so. To change your picks later, run it again: the new list replaces the old one.
+
+4. Start the box and the app.
 
    ```
-   docker compose up -d --build box app
+   docker compose up -d --build --force-recreate box app
    ```
 
-4. Check it. The first start takes a minute, because Viam sends the box its reader.
+5. Check it. It should say PASS. The first start takes a few minutes, because Viam sends the box its programs.
 
    ```
    docker compose run --rm tools check
    ```
 
-5. Open http://127.0.0.1:8012/ on the same computer. The boat is called Storm Petrel, and the chip at the top says PRETEND BOAT.
+6. Open http://127.0.0.1:8012/ on the same computer. The boat is called Storm Petrel, and the chip at the top says PRETEND BOAT. If you picked something that switches, press it: "Cabin lights", "Dehumidifier" or "Deck lights".
 
-You can also see the box on Viam's own site, at the address step 2 prints.
+You can also see the box on Viam's own site, at the address step 3 prints.
 
 ## If you have a box
 
 You need to be able to see it in your own Viam account. Whether the maker gives you that is a question for them, and nobody here has done it with a shop-bought box.
 
-1. Sign in, as above.
+1. Build and sign in, as above.
 2. Find it, and point the app at it. This makes one key for the app. It changes no setting on the box.
 
    ```
@@ -71,7 +99,33 @@ You need to be able to see it in your own Viam account. Whether the maker gives 
 
 3. Run the check. It says UNCONFIRMED, because only you can say whether the figures are right. Compare the app with the boat's own displays while you're aboard.
 
-To go from the pretend box to a real one, do just this part, then `docker compose stop box`. The app doesn't change.
+4. To add something from the table, such as a Yanmar, `send` puts its program on the box. It says what it would do, and does nothing until you add `--owner-said-yes`.
+
+   ```
+   docker compose run --rm tools send connectors/engine-j1939 --attributes '{"channel": "/dev/ttyACM0"}'
+   ```
+
+## The day your box arrives
+
+If you've been running a pretend one, this moves everything on it to the real one.
+
+1. Buy and fit what the table says. An engine or the mains is a job for somebody who knows it. Never join the box's NMEA 2000 plug to an engine's own network.
+2. Ask what would happen. Say where each program's plug is on the real box, or use `--skip` to leave one behind. This changes nothing yet.
+
+   ```
+   docker compose run --rm tools move "the name it has there" --port engine-j1939=/dev/ttyACM0 --skip wifi-plugs
+   ```
+
+3. If you're happy with the list, run it again with `--owner-said-yes` on the end. It keeps every setting the box has, and points the app at it.
+4. Compare the app with the boat's own displays while you're aboard, then `docker compose stop box`. If something's wrong, `undo-move "the name it has there"` takes off what `move` put on.
+
+**Switching starts off on a real boat.** On the pretend one a press moves nothing. On a real one it moves the real thing, even with nobody aboard, and anybody holding the app can do it. Turn it on in the app's Settings when you're ready. It asks before each press until you say otherwise.
+
+**A relay on a Victron GX can start a generator.** So none is ever carried over, and the app shows none until you name it in the program's `relays` setting. Name only one that's set to Manual on the GX and is safe to press.
+
+## A program of your own
+
+Your agent can write one for anything the box can reach by USB or on your network. [mine/README.md](mine/README.md) shows how, with an example you can press.
 
 ## On your phone
 
@@ -98,11 +152,12 @@ Then delete `pretend-njordlink` on Viam's site, if you made one.
 
 ## What to know
 
-- The app only reads, and has nothing in it that switches. Its key could do more: Viam has no read-only kind, so this asks for the lesser of the two, for that one machine. Look after it.
+- The app reads, and can ask for one switch at a time to go on or off. On a real box that's off until the owner turns it on in the app's Settings. Its key could do more: Viam has no smaller kind, so this asks for the lesser of the two, for that one machine. Look after it.
+- On the pretend box, the last switch of `n2k-switching` never answers, on purpose. A pretend box made before there was switching gets the sending part the next time `setup` runs. A real one is never changed: [app/REAL_BOX.md](../app/REAL_BOX.md#switching) says what its owner adds.
 - Your keys stay in Docker's own store and never touch this folder. The app's key is in your browser too while it's open, as it is when Viam hosts the app, so use a browser that's yours.
 - The app remembers history only while its page is open.
-- Batteries numbered other than 0 and 1 aren't shown yet.
-- Tried on 23 December 2026 on Linux, with an Intel-type processor and with an Arm one like a newer Mac's. **Docker Desktop on a Mac or Windows hasn't been tried**, nor has the `publish` step, nor signing in as a new customer.
+- Every battery shows, whatever its number. The low-battery alerts, the 24-hour panel and Ask My Boat use battery 0 only.
+- Tried on 23 December 2026 on Linux, with an Intel-type processor and with an Arm one like a newer Mac's. **Docker Desktop on a Mac or Windows hasn't been tried**, nor has the `publish` step, nor signing in as a new customer, nor `move` or `send` to a real box.
 - If port 8012 is taken, set `APP_PORT` to another number before you start the app.
 
 `viam-app/vendor/viam-sdk.js` is Viam's own browser library, version 0.81.1, unchanged. Its licence is beside it.

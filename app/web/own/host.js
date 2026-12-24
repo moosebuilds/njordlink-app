@@ -2,7 +2,7 @@
 // four kinds of message are understood, each is checked, and the rest are ignored.
 
 import { h } from "../draw.js";
-import { ageOf, clean, isPosition, TABLE } from "../readings.js";
+import { ageOf, clean, isPosition, specOf } from "../readings.js";
 
 const EVERY = 5000; // milliseconds between readings
 const QUIET = 10000; // no sign of life for this long and the panel has stopped
@@ -58,11 +58,11 @@ export function runPanel(html, app, seesPosition, changed) {
     port.postMessage({ readings: readingsFor(app.seen, seesPosition(), app.now()) });
   }
   async function answer({ ask, name, hours }) {
-    const known = typeof name === "string" && Object.hasOwn(TABLE, name) && (seesPosition() || !isPosition(name));
+    const known = typeof name === "string" && specOf(name) && (seesPosition() || !isPosition(name));
     const length = Math.min(168, Math.max(1, Number(hours) || 24));
     const points = known ? await app.source.history(name, length).catch(() => []) : [];
     if (done) return;
-    const good = points.filter((p) => clean(name, { value: p.value, unit: TABLE[name][0], at: p.at }, app.now()));
+    const good = points.filter((p) => clean(name, { value: p.value, unit: specOf(name)[0], at: p.at }, app.now()));
     port.postMessage({ answer: ask, points: good.map((p) => ({ t: Math.round(p.at * 1000), value: p.value })) });
   }
   port.onmessage = ({ data }) => {

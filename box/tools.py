@@ -1,7 +1,14 @@
 """Sets up the pretend box, joins the app to a box through Viam, and checks both. Runs inside Docker.
 
-    login                      sign in to Viam: open the address it prints, and say yes
-    setup                      make the pretend box in the owner's Viam account. Safe to run again
+    signin                     give the address the owner says yes at, or say they're signed in. Never waits for them.
+                               Start `docker compose up -d signin` first: that does the waiting
+    login                      the same for a person at a terminal: it prints the address and waits
+    connectors [--json]        list what a pretend box can be given, such as an engine
+    setup [--with ID,ID]       make the pretend box in the owner's Viam account, with those connectors. Safe to run again
+    send FOLDER                put a program on the box the app reads, pretend or real. Send it again to update it
+    move NAME [--port ID=PORT] put every program on the pretend box onto a real one, and point the app at it.
+                               Without --owner-said-yes it only says what it would do
+    undo-move NAME             take off what `move` put on, and nothing else
     machines                   list the machines the owner's account can see
     use NAME                   use a machine that's already there, such as a real box. Changes no setting on it
     forget                     cancel the app's key and take it off this computer
@@ -17,10 +24,12 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -28,16 +37,24 @@ import page
 
 VIAM = "app.viam.com"
 APP_KEY, BOX_KEY = Path("/app-key/app.json"), Path("/box-keys/viam.json")
+PICKS, CONNECTORS = Path("/box-keys/picks.json"), Path("/connectors")
+MOVED = Path("/box-keys/moved.json")  # what `move` put on each real box, so `undo-move` takes off that and no more
+SIGNIN = Path("/owner-keys/signin.json")  # the address that's waiting for the owner's yes
 PRETEND = "pretend-njordlink"
+OURS = "A program for the NjordLINK app, put on this box by its owner."  # what Viam's list says of each program from here
+APP = "The NjordLINK app."
 SENSOR = "all-pgn"
 READER = "ikonvert:/dev/ttyAMA0"  # the port a NjordLINK+ reads its gateway chip on
-SETTINGS = {  # the reader and the names in Digital Yacht's own shared settings of 2025, without the part that sends
+SENDER = {"name": "sender", "api": "rdk:component:generic", "model": "viam-labs:viamboat:sender",
+          "attributes": {"reader": READER}}  # puts a message on the boat's network. The app sends it a switch, and nothing else
+SETTINGS = {  # the reader, the sender and the names in Digital Yacht's own shared settings of 2025
     "modules": [{"type": "registry", "name": "viam-labs_viamboat", "module_id": "viam-labs:viamboat", "version": "latest"}],
     "components": [
         {"name": SENSOR, "api": "rdk:component:sensor", "model": "viam-labs:viamboat:boat-all-pgn",
          "attributes": {"reader": READER}},
         {"name": "location", "api": "rdk:component:movement_sensor", "model": "viam-labs:viamboat:movement",
          "attributes": {"reader": READER}},
+        SENDER,
     ],
 }
 
@@ -46,7 +63,163 @@ class Stop(Exception):
     """Something the owner or their agent has to settle. The words say what."""
 
 
+# ---------------------------------------------------------------- what can be picked
+
+
+NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+
+def connector(path):
+    """What one connector.json says. A ValueError says what's wrong with it."""
+    it = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(it, dict):
+        raise ValueError("it isn't a list of named things")
+
+    def need(right, field):
+        if not right:
+            raise ValueError("%s is missing or wrong" % field)
+    need(it.get("id") == path.parent.name and NAME.fullmatch(it["id"]), "id")
+    for field in ("label", "ask", "buy", "stage"):
+        need(isinstance(it.get(field), str) and it[field].strip(), field)
+    need(it.get("plug") in ("usb-can", "usb-serial", "nmea2000", "network"), "plug")
+    need(isinstance(it.get("sources"), list) and all(isinstance(s, str) for s in it["sources"]), "sources")
+    need("port" in it, "port")
+    need("component" in it, "component")
+    port, part = it["port"], it["component"]
+    if it["plug"] == "nmea2000":
+        need(port is None, "port")
+        need(part is None, "component")
+        return it
+    network = it["plug"] == "network"  # its pretend part answers at an address on the box itself
+    need(isinstance(port, str) and re.fullmatch(r"(127\.0\.0\.1|localhost):\d{1,5}" if network else r"/dev/\w+", port), "port")
+    need(isinstance(part, dict), "component")
+    need(isinstance(part.get("name"), str) and NAME.fullmatch(part["name"]), "component.name")
+    need(isinstance(part.get("model"), str) and re.fullmatch(r"[\w-]+", part["model"]), "component.model")
+    about = part.get("attributes")
+    need(isinstance(about, dict) and ('"address": "%s' % port in json.dumps(about) if network
+                                      else about.get("channel") == port), "component.attributes")
+    return it
+
+
+def every_connector():
+    """{id: what it says}. One that can't be read is left out, with a line that names the file."""
+    found = {}
+    for path in sorted(CONNECTORS.glob("*/connector.json")):
+        try:
+            found[path.parent.name] = connector(path)
+        except (OSError, ValueError) as problem:
+            print("Left out %s: %s" % (path, problem), file=sys.stderr)
+    return found
+
+
+def listed(found):
+    return "\n".join("  %-22s %s. %s" % (i, it["label"], it["stage"]) for i, it in found.items()) or "  (none)"
+
+
+def connectors(args):
+    found = every_connector()
+    print(json.dumps(list(found.values()), indent=2, ensure_ascii=False) if args.json else listed(found))
+
+
+def picked(wanted):
+    """The connectors asked for by id, or a Stop with the list."""
+    found = every_connector()
+    ids = list(dict.fromkeys(i.strip() for i in wanted.split(",") if i.strip()))
+    wrong = [i for i in ids if i not in found]
+    if wrong or not ids:
+        raise Stop("%s. These can be picked:\n%s"
+                   % ("There's no connector called " + ", ".join(wrong) if wrong else "Nothing was picked", listed(found)))
+    picks = [found[i] for i in ids]
+    for what, used in (("port", [it["port"] for it in picks if it["port"]]),
+                       ("name", [it["component"]["name"] for it in picks if it["component"]])):
+        if len(set(used)) < len(used):
+            raise Stop("Two of those use the same %s, so they can't be on one pretend box together." % what)
+    return picks
+
+
 # ---------------------------------------------------------------- Viam
+
+
+def keys_given():
+    """(id, key) from the environment, or None. It's another way to sign in, for an agent that was given one."""
+    both = os.environ.get("VIAM_API_KEY_ID"), os.environ.get("VIAM_API_KEY")
+    return both if all(both) else None
+
+
+def waiting():
+    """The address that `signin --hold` is keeping open for the owner's yes, or None."""
+    try:
+        return json.loads(SIGNIN.read_text())["address"] if time.time() - SIGNIN.stat().st_mtime < 5 else None
+    except (OSError, ValueError):
+        return None
+
+
+def kept_token(wait=60):
+    """What Viam's tool kept when the owner signed in, or "" if nobody has."""
+    address = waiting()
+    if address:  # that tool writes its file each time it's asked, and could write over a yes
+        raise Stop("A sign-in to Viam is waiting for the owner's yes, so nothing was done. The address is:\n  %s\n"
+                   "Run this again once they've said yes. If they were signed in already: docker compose stop signin" % address)
+    done = subprocess.run(["viam", "login", "print-access-token"], capture_output=True, text=True, timeout=wait)
+    return "" if done.returncode else done.stdout.strip().split("\n")[-1].strip()
+
+
+def hold_signin():
+    """What compose.yaml's `signin` does: keep one address open, and a new one when that runs out, until there's a yes."""
+    SIGNIN.unlink(missing_ok=True)
+    while True:
+        viam_tool = subprocess.Popen(["viam", "login", "--no-browser"], text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for line in viam_tool.stdout:
+            address = re.search(r"https://\S+", line)
+            if address:
+                keep(SIGNIN, {"address": address[0]})
+                break
+            print(line, end="")
+        while viam_tool.poll() is None:
+            if SIGNIN.is_file():
+                os.utime(SIGNIN)  # so `signin` can tell that this is still waiting
+            time.sleep(1)
+        SIGNIN.unlink(missing_ok=True)
+        if not viam_tool.returncode:
+            print("The owner is signed in to Viam.")
+            return 0
+        print("That ended without a yes. Starting again.")
+        time.sleep(3)
+
+
+def signin(args):
+    if args.hold:
+        return hold_signin()
+    if keys_given():
+        asyncio.run(try_the_key())
+        print("Signed in to Viam with the key in VIAM_API_KEY. There's nothing for the owner to do.")
+        return 0
+    until = time.monotonic() + 10
+    while True:
+        address = waiting()
+        if address:
+            print("Give the owner this address. They open it, check that the code matches, and say yes:\n  %s\n"
+                  "Then run this again. It says when they're signed in, or gives a new address if that one has run out." % address)
+            return 0
+        try:
+            if kept_token(5):
+                print("The owner is signed in to Viam.")
+                return 0
+        except subprocess.TimeoutExpired:
+            pass
+        if time.monotonic() > until:
+            raise Stop("Nobody is signed in, and there's no address waiting. Run: docker compose up -d signin\n"
+                       "Then run this again. If you've done that, look at: docker compose logs signin")
+        time.sleep(1)
+
+
+async def try_the_key():
+    try:
+        door, _ = await account()
+    except Exception as problem:
+        raise refused(getattr(problem, "message", None) or problem)
+    door.close()
 
 
 async def account():
@@ -54,15 +227,19 @@ async def account():
     from viam.app.app_client import AppClient
     from viam.rpc import dial
     door = await dial._dial_app(VIAM)
-    key_id, key = os.environ.get("VIAM_API_KEY_ID"), os.environ.get("VIAM_API_KEY")
-    if key_id and key:
+    if keys_given():
+        key_id, key = keys_given()
         token = await dial._get_access_token(door, key_id, dial.DialOptions.with_api_key(api_key=key, api_key_id=key_id))
     else:
-        done = subprocess.run(["viam", "login", "print-access-token"], capture_output=True, text=True, timeout=60)
-        token = done.stdout.strip().split("\n")[-1].strip()
-        if done.returncode or not token:
+        try:
+            token = kept_token()
+        except Stop:
             door.close()
-            raise Stop("Nobody is signed in to Viam. Run: docker compose run --rm tools login")
+            raise
+        if not token:
+            door.close()
+            raise Stop("Nobody is signed in to Viam. Run: docker compose up -d signin\n"
+                       "Then: docker compose run --rm tools signin")
     return door, AppClient(door, {"authorization": "Bearer " + token})
 
 
@@ -122,6 +299,8 @@ async def point_the_app_at(viam, org, robot, part):
 
 
 async def setup(args):
+    picks = picked(args.with_) if args.with_ is not None else None
+    programs = [{**program(CONNECTORS / it["id"]), "as_new": True} for it in picks or () if it["component"]]
     door, viam = await account()
     try:
         have = [found for found in await every_machine(viam, args.org) if found[2].name == PRETEND]
@@ -132,26 +311,43 @@ async def setup(args):
         else:
             org = pick("organisation", list(await viam.list_organizations()), args.org, "--org")
             place = pick("location", list(await viam.list_locations(org.id)), args.location, "--location")
+        if programs:
+            namespace_of(org)  # before anything is made
+        if not have:
             robot = await viam.get_robot(await viam.new_robot(PRETEND, place.id))
         part = await main_part(viam, robot.id)
         if not (part.robot_config or {}).get("components"):
             await viam.update_robot_part(part.id, part.name, SETTINGS)
+        elif not any(one.get("name") == SENDER["name"] for one in part.robot_config["components"]):
+            # A pretend box from before the app could switch. Everything else on it stays as it is.
+            await viam.update_robot_part(part.id, part.name, {**part.robot_config, "components": [
+                *part.robot_config["components"], SENDER]}, last_known_update=part.last_updated)
         keep(BOX_KEY, {"cloud": {"app_address": "https://%s:443" % VIAM, "id": part.id, "secret": part.secret}})
         await point_the_app_at(viam, org, robot, part)
+        if programs or picks is not None and org.public_namespace:  # with no namespace, none was ever put on
+            await put_on(viam, org, robot, programs, args.version, only=True)
+        if picks is not None:  # last, so a box never has a pretend plug that nothing reads
+            keep(PICKS, {"connectors": [it["id"] for it in picks]})
         print("%s the pretend box: %s, in %s." % ("Found" if have else "Made", PRETEND, place.name))
         print("See it at https://%s/machine/%s" % (VIAM, robot.id))
-        print("Now run: docker compose up -d --build box app")
+        # A box that's already running reads its picks only when it starts.
+        print("Now run: docker compose up -d --build %sbox app" % ("" if picks is None else "--force-recreate "))
     finally:
         door.close()
+
+
+async def called(viam, args):
+    """The one machine with that name or id."""
+    fits = [f for f in await every_machine(viam, args.org) if args.name in (f[2].name, f[2].id)]
+    if len(fits) != 1:
+        raise Stop("%s machines are called %s. Run `machines` and give the id." % (len(fits) or "No", args.name))
+    return fits[0]
 
 
 async def use(args):
     door, viam = await account()
     try:
-        fits = [f for f in await every_machine(viam, args.org) if args.name in (f[2].name, f[2].id)]
-        if len(fits) != 1:
-            raise Stop("%s machines are called %s. Run `machines` and give the id." % (len(fits) or "No", args.name))
-        org, _, robot = fits[0]
+        org, _, robot = await called(viam, args)
         await point_the_app_at(viam, org, robot, await main_part(viam, robot.id))
         print("The app now reads %s. No setting on it was changed." % robot.name)
         print("Now run: docker compose up -d --build app")
@@ -179,6 +375,460 @@ async def machines(args):
         door.close()
 
 
+# ---------------------------------------------------------------- programs on a box
+
+
+# The model's name in a program: MODEL = "your-namespace:your-program:reader". Only its last part is the writer's to choose.
+MODEL = re.compile(r"""(\bMODEL\b[^=\n]*=[^"'\n]*["'])[\w-]+:[\w-]+:([\w-]+)(["'])""")
+
+
+def program(folder, name=None, attributes=None):
+    """What `put_on` needs to know about a folder: a connector's, or one the owner's agent wrote in the same shape."""
+    folder = Path("/", folder).resolve()
+    if folder.name == "module" and (folder.parent / "connector.json").is_file():
+        folder = folder.parent
+    part, files = {}, folder
+    if (folder / "connector.json").is_file():
+        try:
+            part, files = connector(folder / "connector.json")["component"], folder / "module"
+        except (OSError, ValueError) as problem:
+            raise Stop("%s: %s" % (folder / "connector.json", problem))
+        if not part:
+            raise Stop("%s comes in on the NMEA 2000 plug, which the box reads already. There's nothing to send." % folder.name)
+    for file in ("main.py", "run.sh", "requirements.txt"):
+        if not (files / file).is_file():
+            raise Stop("There's no %s in %s. A program is a folder with main.py, run.sh and requirements.txt." % (file, files))
+    if folder.name == "njordlink-app" or not all(NAME.fullmatch(n) for n in (folder.name, name or folder.name)):
+        raise Stop("The folder's name goes on the program, so use small letters, numbers and dashes, and not njordlink-app.")
+    said = {m[2] for m in MODEL.finditer((files / "main.py").read_text(encoding="utf-8", errors="replace"))}
+    if part:
+        said = {part["model"]}
+    if len(said) != 1:
+        raise Stop('main.py needs one line like MODEL = "your-namespace:your-program:reader". The first two parts are filled in.')
+    return {"id": folder.name, "files": files, "model": said.pop(), "name": name or part.get("name") or folder.name,
+            "starts_with": part.get("attributes", {}), "attributes": attributes or {}}
+
+
+def namespace_of(org):
+    if not org.public_namespace:
+        raise Stop("A program needs a namespace, which is a short name for the owner's organisation on Viam. %s has none.\n"
+                   "The owner sets it once, on Viam's site, under their organisation's settings." % org.name)
+    return org.public_namespace
+
+
+def secrets():
+    """The keys this computer holds, so none is ever printed or sent."""
+    held = [os.environ.get("VIAM_API_KEY")]
+    for path, group, field in ((APP_KEY, "credentials", "payload"), (BOX_KEY, "cloud", "secret")):
+        if path.is_file():
+            held.append(json.loads(path.read_text())[group][field])
+    return [key for key in held if key]
+
+
+def refused(words):
+    words = str(words).strip()
+    for key in secrets():
+        words = words.replace(key, "<key>")
+    return Stop("Viam said no: " + words[-400:])
+
+
+async def not_somebody_elses(viam, org, name, made_here):
+    """Stop if the owner's list on Viam has a module of this name that wasn't made here. Sending would write over it."""
+    there = next((m for m in await viam.list_modules(org.id) if m.module_id == "%s:%s" % (org.public_namespace, name)), None)
+    if there and not there.description.startswith(made_here):
+        raise Stop("The owner already has a module called %s on Viam, and this didn't make it. Nothing was sent, so it's as it\n"
+                   "was. Give the folder another name and send it again." % name)
+
+
+def upload(work, namespace, name, version, archive):
+    """Hand a folder with a meta.json and an archive to Viam, making the module there if it's new."""
+    signed_in = {}
+
+    def viam_tool(where, *what, group="module"):
+        return subprocess.run(["viam", group, *what], cwd=where, timeout=300, capture_output=True, text=True, **signed_in)
+
+    try:
+        with tempfile.TemporaryDirectory() as aside, tempfile.TemporaryDirectory() as home:
+            if keys_given():  # in a home of its own, so the owner's own sign-in stays as it is
+                signed_in["env"] = {**os.environ, "HOME": home}
+                done = viam_tool(aside, "api-key", "--key-id=%s" % keys_given()[0], "--key=%s" % keys_given()[1], group="login")
+                if done.returncode:
+                    raise refused(done.stderr or done.stdout)
+            done = first = viam_tool(work, "update")
+            if done.returncode:  # the first time there's nothing to update
+                made = viam_tool(aside, "create", "--name", name, "--public-namespace", namespace)
+                done = first if made.returncode else viam_tool(work, "update")
+            if not done.returncode:
+                done = viam_tool(work, "upload", "--version", version, "--platform", "any", "--upload", archive)
+    except subprocess.TimeoutExpired:
+        raise Stop("Viam didn't answer in five minutes. Try again.")
+    if done.returncode:
+        raise refused(done.stderr or done.stdout)
+
+
+def pack(work, one, namespace):
+    """A copy of a program with the owner's namespace in it, and the archive Viam wants. Private, always."""
+    work, model = Path(work), "%s:%s:%s" % (namespace, one["id"], one["model"])
+    shutil.copytree(one["files"], work / "program", symlinks=True,
+                    ignore=shutil.ignore_patterns(".*", "__pycache__", "venv"))
+    (work / "meta.json").write_text(json.dumps({
+        "module_id": "%s:%s" % (namespace, one["id"]),
+        "visibility": "private",
+        "description": OURS,
+        "models": [{"api": "rdk:component:sensor", "model": model}],
+        "entrypoint": "run.sh",
+    }, indent=2), encoding="utf-8")
+    for file in (work / "program").rglob("*"):
+        if file.is_symlink():
+            raise Stop("%s is a link to somewhere else. Put the file itself in the folder." % file.name)
+        if not file.is_file():
+            continue
+        body = file.read_bytes()
+        if any(key.encode() in body for key in secrets()):
+            raise Stop("%s has a key in it. Take it out: a program never needs one." % file.name)
+        if file.suffix == ".sh":  # Git on Windows may have turned the line endings round
+            file.write_bytes(body.replace(b"\r\n", b"\n"))
+        if file == work / "program/main.py":
+            file.write_bytes(re.sub(MODEL.pattern.encode(), lambda m: m[1] + model.encode() + m[3], body))
+    shutil.copy(work / "meta.json", work / "program")  # a program can read its model's full name there too
+
+    def may_run(entry):
+        entry.mode = 0o755 if entry.isdir() or entry.name.endswith(".sh") else 0o644
+        return entry
+    with tarfile.open(work / "program.tar.gz", "w:gz") as archive:
+        for file in sorted((work / "program").iterdir()):
+            archive.add(file, file.name, filter=may_run)
+
+
+def joined(settings, programs, namespace):
+    """The machine's settings with these programs added or updated, and everything else as it was."""
+    settings = json.loads(json.dumps(settings or {}))
+    modules, parts = settings.setdefault("modules", []), settings.setdefault("components", [])
+    for one in programs:
+        module_id = "%s:%s" % (namespace, one["id"])
+        module = next((m for m in modules if m.get("module_id") == module_id), None)
+        if module is None:
+            if any(m.get("name") == one["id"] for m in modules):
+                raise Stop("The box already has another program called %s. Rename the folder and send it again." % one["id"])
+            modules.append(module := {"type": "registry", "name": one["id"], "module_id": module_id})
+        module["version"] = "latest"
+        part = next((c for c in parts + settings.get("services", []) if c.get("name") == one["name"]), None)
+        if part is None:
+            parts.append(part := {"name": one["name"], "api": "rdk:component:sensor", "attributes": one["starts_with"]})
+        elif not str(part.get("model")).startswith(module_id + ":"):
+            raise Stop("The box already has something else called %s. Send this with --name and another name." % one["name"])
+        part["model"] = "%s:%s" % (module_id, one["model"])
+        part["attributes"] = {**(one["starts_with"] if one.get("as_new") else part.get("attributes") or {}), **one["attributes"]}
+    return settings
+
+
+def without_the_rest(settings, programs, namespace):
+    """A pretend box's settings without the connectors that aren't in `programs`. Nothing else on it comes off."""
+    picked_now = {one["id"] for one in programs}
+    models = {"%s:%s:%s" % (namespace, i, it["component"]["model"]) for i, it in every_connector().items()
+              if it["component"] and i not in picked_now}
+    settings = json.loads(json.dumps(settings or {}))
+    gone = [c for c in settings.get("components", []) if c.get("model") in models]
+    if gone:
+        settings["components"] = parts = [c for c in settings["components"] if c not in gone]
+        ids = {c["model"].rpartition(":")[0] for c in gone}
+        settings["modules"] = [m for m in settings.get("modules", []) if m.get("module_id") not in ids
+                               or any(str(c.get("model")).startswith(m["module_id"] + ":") for c in parts)]
+    return settings
+
+
+async def put_on(viam, org, robot, programs, version, only=False):
+    """Upload the programs, then add them all to the machine's settings in one go, or none of them.
+    With `only`, the connectors on it that aren't among them come off."""
+    namespace = namespace_of(org)
+
+    def to(now):
+        return joined(without_the_rest(now, programs, namespace) if only else now, programs, namespace)
+    to((await main_part(viam, robot.id)).robot_config)  # anything in the way stops it here
+    for one in programs:
+        await not_somebody_elses(viam, org, one["id"], OURS)
+    for one in programs:
+        with tempfile.TemporaryDirectory() as work:
+            pack(work, one, namespace)
+            upload(work, namespace, one["id"], version, "program.tar.gz")
+    await change(viam, robot, to)
+
+
+async def change(viam, robot, to):
+    """Read the machine's settings, and write what `to` makes of them unless somebody else got there first."""
+    part = await main_part(viam, robot.id)  # read here, because whatever came before may have taken a while
+    settings = to(part.robot_config)
+    if settings == part.robot_config:
+        return
+    if not part.last_updated:
+        raise Stop("Viam didn't say when the box's settings last changed, so they were left alone.")
+    try:
+        await viam.update_robot_part(part.id, part.name, settings, last_known_update=part.last_updated)
+    except Exception as problem:
+        raise Stop("%s\nThe box's settings are as they were. If somebody was changing them just now, run this again."
+                   % refused(getattr(problem, "message", None) or problem))
+
+
+def shown(settings):
+    """Some settings as they can be printed, with any password left out."""
+    if isinstance(settings, dict):
+        return {k: "<not shown>" if re.search("password|secret|token|key", k, re.I) else shown(v) for k, v in settings.items()}
+    return [shown(one) for one in settings] if isinstance(settings, list) else settings
+
+
+def for_a_real_box(settings):
+    """A connector's settings without the relays. One on a real boat can start a generator, so only its owner names one."""
+    return {k: v for k, v in settings.items() if k != "relays"}
+
+
+async def send(args):
+    try:
+        attributes = json.loads(args.attributes)
+    except ValueError:
+        attributes = None
+    if not isinstance(attributes, dict):
+        raise Stop('--attributes is the program\'s settings, such as \'{"channel": "/dev/ttyUSB0"}\'')
+    one, key = program(args.folder, args.name, attributes), the_key()
+    door, viam = await account()
+    try:
+        found = next((f for f in await every_machine(viam) if f[2].id == key["machineId"]), None)
+        if not found:
+            raise Stop("The signed-in account can't see the box the app reads.")
+        org, _, robot = found
+        namespace = namespace_of(org)
+        if robot.name != PRETEND:
+            one["starts_with"] = for_a_real_box(one["starts_with"])
+        if robot.name != PRETEND and not args.owner_said_yes:
+            after = joined((await main_part(viam, robot.id)).robot_config, [one], namespace)
+            writes = next(c for c in after["components"] + after.get("services", []) if c.get("name") == one["name"])
+            raise Stop("%s isn't the pretend box. This puts the program %s on it, as a sensor called %s,\n"
+                       "with these settings: %s\n"
+                       "If they're already there, it updates them. Nothing else on the box changes.\n"
+                       "Ask the owner. If they say yes, run it again with --owner-said-yes"
+                       % (robot.name, one["id"], one["name"], json.dumps(shown(writes["attributes"]), ensure_ascii=False)))
+        await put_on(viam, org, robot, [one], args.version)
+    finally:
+        door.close()
+    print("Viam has %s, and %s fetches it by itself. The first time takes a few minutes." % (one["id"], robot.name))
+    print("Now run: docker compose run --rm tools check")
+
+
+# ---------------------------------------------------------------- moving to a real box
+
+
+PRETEND_PLACE = re.compile(r"/dev/|(?:[a-z][a-z0-9+.-]*://(?:[^/?#]*@)?)?(?:127\.|localhost(?![\w.-])|\[?::1(?![\w:.]))", re.I)
+
+
+def pretend_places(what):
+    """Every port and address in some settings that belongs to the pretend box: /dev/ something, or the box itself."""
+    if isinstance(what, str):
+        return [what] if PRETEND_PLACE.match(what) else []
+    inside = what.values() if isinstance(what, dict) else what if isinstance(what, list) else ()
+    return [place for one in inside for place in pretend_places(one)]
+
+
+def on_the_pretend_box(settings, namespace):
+    """{id: program} for each sensor of the owner's own on it. A program with two sensors gives id/sensor for each."""
+    found = {}
+    for module in settings.get("modules", []):
+        space, _, one = str(module.get("module_id")).partition(":")
+        if space != namespace:
+            continue
+        parts = [c for c in settings.get("components", []) if str(c.get("model")).startswith("%s:%s:" % (space, one))]
+        for part in parts:
+            found[one if len(parts) == 1 else "%s/%s" % (one, part["name"])] = {
+                "id": one, "name": part["name"], "model": part["model"].split(":")[2], "attributes": part.get("attributes") or {}}
+    return found
+
+
+def settled(one, wanted, port):
+    """A program's settings with a real port in them, or a Stop."""
+    was, unclear = one["attributes"], False
+    if port == "none":
+        given = {}
+    elif port.startswith("{"):
+        try:
+            given = json.loads(port)
+        except ValueError:
+            raise Stop("The settings for %s aren't proper JSON." % wanted)
+    else:
+        keys = [k for k, v in was.items() if isinstance(v, str) and (k in ("channel", "address") or pretend_places(v))]
+        unclear = bool(was) and len(keys) != 1
+        key = keys[0] if len(keys) == 1 else "channel" if port.startswith("/") else "address"
+        old = was.get(key, port)
+        if not re.fullmatch(r"/dev/\S+" if old.startswith("/") else r"[a-z][a-z0-9+.-]*://\S+" if "://" in old
+                            else r"[\w.-]+(:\d{1,5})?", port, re.I):
+            raise Stop("%s is on %s on the pretend box, and %s isn't that kind of place."
+                       % (wanted, place(was.get(key, "nothing")), place(port)))
+        given = {} if unclear else {key: port}
+    # A real USB port may have the pretend one's name, if it's given. An address on the box itself is never the real thing.
+    left = pretend_places([v for k, v in was.items() if k not in given])
+    left += [p for p in pretend_places(given) if not p.startswith("/dev/") and p in pretend_places(was)]
+    if left or unclear:
+        raise Stop("%s has more to it than one port%s.\nGive its settings as JSON in place of the port: --port '%s={...}'\n"
+                   "Its settings are called: %s. Any you leave out stay as they are."
+                   % (wanted, ", and would still have the pretend box's " + ", ".join(map(place, left)) if left else "",
+                      wanted, ", ".join(was)))
+    return {**was, **given}
+
+
+def in_the_way(settings, programs, namespace, ours):
+    """Stop if the box already has one of these from somebody else, or something else that reads the same port."""
+    parts = settings.get("components", []) + settings.get("services", [])
+    others = [c for c in parts if c.get("name") not in [one["name"] for one in programs.values()]]
+    taken = {}
+    for wanted, one in programs.items():
+        module_id = "%s:%s" % (namespace, one["id"])
+        if (one["name"] not in ours and any(c.get("name") == one["name"] for c in parts)
+                or module_id not in ours.values() and any(module_id == m.get("module_id") or one["id"] == m.get("name")
+                                                          for m in settings.get("modules", []))):
+            raise Stop("The box already has %s, and `move` didn't put it there. To leave it as it is, add --skip %s" % (wanted, wanted))
+        for port in (p for p in pretend_places(one["attributes"]) if p.startswith("/dev/")):
+            reader = taken.get(port) or next((c.get("name") for c in others if re.search(
+                re.escape(port) + r"(?![\w./:-])", json.dumps(c, ensure_ascii=False))), None)
+            if reader:
+                raise Stop("%s can't use %s, because %s on that box reads it." % (wanted, port, reader))
+            taken[port] = wanted
+
+
+def place(port):
+    """How to say a --port. Settings aren't shown, because one could be a password."""
+    if port == "none":
+        return "no port"
+    return "the settings you gave" if port.startswith("{") else re.sub(r"//[^/?#]*@", "//", port)
+
+
+def by_id(given):
+    """{ID: PORT} from each --port ID=PORT."""
+    ports = {}
+    for one in given:
+        wanted, _, port = one.partition("=")
+        known = re.fullmatch(r"[\w.-]+(/[\w.-]+)?", wanted) and "=" in one  # or it could be a stray piece of a password
+        if not known or not port or wanted in ports:
+            raise Stop("--port takes ID=PORT, once for each program. Look again at the one for %s."
+                       % (wanted if known else "a program it doesn't name"))
+        ports[wanted] = port
+    return ports
+
+
+def moved():
+    return json.loads(MOVED.read_text()) if MOVED.is_file() else {}
+
+
+async def move(args):
+    ports, shelf = by_id(args.port), every_connector()
+    door, viam = await account()
+    try:
+        org, _, robot = await called(viam, args)
+        pretend = [f for f in await every_machine(viam) if f[2].name == PRETEND]
+        if robot.name == PRETEND or len(pretend) != 1:
+            raise Stop("This moves things from one machine called %s to a real box, and there are %d called that.\n"
+                       "With no pretend box, `use` points the app at a real one." % (PRETEND, len(pretend)))
+        namespace = namespace_of(pretend[0][0])
+        programs = on_the_pretend_box((await main_part(viam, pretend[0][2].id)).robot_config or {}, namespace)
+        wrong = sorted({*ports, *args.skip} - set(programs)) or sorted(set(ports) & set(args.skip))
+        if wrong:
+            raise Stop("%s: not a program on the pretend box, or both given a port and skipped. It has: %s"
+                       % (", ".join(wrong), ", ".join(programs) or "none"))
+        relays = [i for i, one in programs.items() if "relays" in one["attributes"] and "relays" not in ports.get(i, "")]
+        programs = {i: {**one, "attributes": for_a_real_box(one["attributes"])} for i, one in programs.items() if i not in args.skip}
+        if programs and org.id != pretend[0][0].id:
+            raise Stop("%s is in %s, and the programs are private to %s. Point the app at it with `use`, then put each program\n"
+                       "on it with `send`." % (robot.name, org.name, pretend[0][0].name))
+
+        print("Moving to %s. It keeps every setting it has, and gains:" % robot.name)
+        for wanted, one in programs.items():
+            print("  %s, as a sensor called %s, on %s\n    Needs: %s" % (
+                wanted, one["name"], place(ports.get(wanted, "a port you haven't given")),
+                shelf[one["id"]]["buy"] if one["id"] in shelf else "whatever this program of the owner's reads."))
+            if wanted in relays:
+                print("    Its relays aren't carried over, because one can start a generator. Ask the owner what each relay does.")
+        for one in json.loads(PICKS.read_text())["connectors"] if PICKS.is_file() else ():
+            if one in shelf and not shelf[one]["component"]:
+                print("  Nothing for %s, which comes in on the NMEA 2000 plug.\n    Needs: %s" % (one, shelf[one]["buy"]))
+        print("Then the app reads %s." % robot.name)
+
+        lost = [wanted for wanted in programs if wanted not in ports]
+        if lost:
+            raise Stop("Nothing has changed. Each of these needs its place on the real box, or --skip ID to leave it behind:\n%s\n"
+                       "A USB one is best by its name in /dev/serial/by-id/ on that box. One that reads no port takes =none."
+                       % "\n".join("  --port %s=PORT" % wanted for wanted in lost))
+        for wanted, one in programs.items():
+            one["attributes"] = one["starts_with"] = settled(one, wanted, ports[wanted])
+        part = await main_part(viam, robot.id)
+        record, now = moved(), part.robot_config or {}
+        ours = record.setdefault(robot.id, {"new": [k for k in ("modules", "components") if k not in now], "programs": {}})
+        in_the_way(now, programs, namespace, ours["programs"])
+        joined(now, programs.values(), namespace)
+        if not args.owner_said_yes:
+            raise Stop("Nothing has changed. Ask the owner. If they say yes, run it again with --owner-said-yes")
+
+        for wanted, one in programs.items():
+            ours["programs"][one["name"]] = "%s:%s" % (namespace, one["id"])
+            keep(MOVED, record)  # first, so nothing is ever on the box without being in here
+            try:
+                await change(viam, robot, lambda now: joined(now, [one], namespace))
+            except Exception as problem:
+                raise Stop("%s didn't go on. %s\nAnything before it did. The app still reads what it read before.\n"
+                           "Run the same command again and it carries on."
+                           % (wanted, problem if isinstance(problem, Stop) else refused(problem)))
+        await point_the_app_at(viam, org, robot, part)
+    finally:
+        door.close()
+
+    result, words, quiet = await look(args.wait, {one["name"] for one in programs.values()})
+    print("%s: %s" % (result, words))
+    if quiet is None:
+        print("%s isn't answering. Viam holds the new settings, and the box takes them when it wakes." % robot.name)
+    for wanted, one in programs.items():
+        if one["name"] in (quiet or ()):
+            print("Nothing yet from %s, on %s. Is it plugged in and switched on?" % (wanted, place(ports[wanted])))
+    if result == "FAIL" or quiet:
+        print("So this isn't done yet. A box can take a few minutes to fetch a program. Then run: docker compose run --rm tools check")
+        return 1
+    print("Every program is answering. Compare the app with the boat's own displays. Then: docker compose stop box")
+    return 0
+
+
+async def undo_move(args):
+    door, viam = await account()
+    try:
+        _, _, robot = await called(viam, args)
+        record = moved()
+        if robot.id not in record:
+            raise Stop("`move` has put nothing on %s." % robot.name)
+        ours = record[robot.id]
+
+        def without(settings):
+            settings = json.loads(json.dumps(settings or {}))
+            parts = settings["components"] = [c for c in settings.get("components", []) if not str(c.get("model")).startswith(
+                ours["programs"].get(c.get("name"), "?") + ":")]
+            # One of ours that something else has come to use since stays.
+            settings["modules"] = [m for m in settings.get("modules", []) if m.get("module_id") not in ours["programs"].values()
+                                   or any(str(c.get("model")).startswith(m["module_id"] + ":") for c in parts)]
+            for group in ours["new"]:
+                if not settings[group]:
+                    del settings[group]
+            return settings or {"components": []}  # Viam takes empty settings to mean no change
+        if not args.owner_said_yes:
+            now = (await main_part(viam, robot.id)).robot_config or {}
+            stays = without(now).get("components", [])
+            raise Stop("This takes these off %s, and changes nothing else on it: %s\n"
+                       "Ask the owner. If they say yes, run it again with --owner-said-yes"
+                       % (robot.name, ", ".join(c["name"] for c in now.get("components", []) if c not in stays) or "nothing"))
+        reading = APP_KEY.is_file() and the_key()["machineId"]
+        reads = next((f[2].name for f in await every_machine(viam) if f[2].id == reading), "no box")
+        await change(viam, robot, without)
+        del record[robot.id]
+        keep(MOVED, record)
+    finally:
+        door.close()
+    print("Everything `move` put on %s is off it again. The app reads %s now.%s"
+          % (robot.name, reads, "" if reads == PRETEND else
+             "\nTo go back to the pretend one: docker compose run --rm tools use %s\n"
+             "Then: docker compose up -d box app" % PRETEND))
+
+
 # ---------------------------------------------------------------- the check
 
 
@@ -194,15 +844,28 @@ EXPECTED = (  # what wires.py says, and how far out is still right
 )
 
 
-def judge(reply, pretend):
+MESSAGE = re.compile(r"\d{5,6}-\d+|[0-9A-Fa-f]{4,5}-[0-9A-Fa-f]{2}$")  # how an NMEA 2000 message is named in a reply
+
+
+ENGINE = "engine-nmea2000"  # the pick that puts an engine's revs on the NMEA 2000 wires
+
+
+def has_wired_engine():
+    """Whether this box's wires carry an engine. A box made with no picks has one, as wires.py says."""
+    return not PICKS.is_file() or ENGINE in json.loads(PICKS.read_text(encoding="utf-8"))["connectors"]
+
+
+def judge(reply, pretend, wired_engine=True):
     """(result, words) for one reply. Never says where she is."""
-    kinds = {key.split("-")[0] for key in reply if re.match(r"\d{5,6}-\d+|[0-9A-Fa-f]{4,5}-[0-9A-Fa-f]{2}$", key)}
+    kinds = {key.split("-")[0] for key in reply if MESSAGE.match(key)}
     if not kinds:
-        return "FAIL", "The box answered, but with no NMEA 2000 messages."
+        return "FAIL", "The box is on Viam, but no NMEA 2000 messages came back. It may still be fetching its reader."
     if not pretend:
         return "UNCONFIRMED", "%d kinds of message came back. Compare the app with the boat's own displays." % len(kinds)
     wrong = []
     for number, field, right, room in EXPECTED:
+        if number == "127488" and not wired_engine:
+            continue
         got = [m.get(field) for key, m in reply.items() if key.startswith(number + "-") and isinstance(m, dict)]
         if not any(isinstance(v, (int, float)) and abs(v - right) <= room for v in got):
             wrong.append("%s should be about %s and was %s" % (field, right, got[0] if got else "missing"))
@@ -214,34 +877,78 @@ def judge(reply, pretend):
     return "PASS", "%d messages came back through Viam, and the ones checked match the pretend wires." % len(reply)
 
 
-async def check(args):
+async def ask_all(robot, pretend, must=()):
+    """(result, words, quiet) for a box: what its NMEA 2000 messages say, and the name of every sensor that isn't answering.
+    On a real box a sensor with nothing to say is only quiet if it's in `must`."""
     from viam.components.sensor import Sensor
+    names = sorted((n.name for n in robot.resource_names if n.type == "component" and n.subtype == "sensor"),
+                   key=lambda n: n != SENSOR)
+    replies = await asyncio.gather(*(Sensor.from_robot(robot, name).get_readings(timeout=15) for name in names),
+                                   return_exceptions=True)
+    quiet, messages, others, reasons = set(), {}, [], []
+    for name, reply in zip(names, replies):
+        wanted = pretend or name in must
+        if isinstance(reply, BaseException) or (wanted and not reply):
+            quiet.add(name)
+            continue
+        dumb = [one for one in reply.values() if isinstance(one, dict) and one.get("trouble") and one.get("value") is None]
+        if wanted and dumb:  # the program runs, and a thing it reads has never answered
+            quiet.add(name)
+            reasons += ["%s: %s." % (one.get("label") or "A switch", one["trouble"]) for one in dumb]
+        sent = {key: value for key, value in reply.items() if MESSAGE.match(key)}
+        messages = {**sent, **messages}
+        if not sent:
+            others.append("%s (%d)" % (name, len(reply)))
+    try:  # a program that won't start leaves its sensor off the list above
+        for one in (await robot.get_machine_status()).resources:
+            if one.name.type == "component" and one.name.subtype == "sensor" and one.name.name not in names:
+                quiet.add(one.name.name)
+    except Exception:
+        pass  # an older box can't say
+    quiet |= {name for name in must if name not in names}
+    result, words = judge(messages, pretend, not pretend or has_wired_engine())
+    if others:
+        words += " Other sensors, and how many readings each sent: %s." % ", ".join(others)
+    if quiet:
+        words += " ".join([" Not answering: %s." % ", ".join(sorted(quiet)), *reasons])
+        result = "FAIL" if pretend else result
+    return result, words, quiet
+
+
+async def look(wait, must=()):
+    """Ask the box the app reads until it's right or the time is up: (result, words, quiet). Quiet is None if it never answered."""
+    # Viam's kit only makes a way in for the kinds of part it has met before it dials, so sensors come first.
+    from viam.components.sensor import Sensor  # noqa: F401
     from viam.robot.client import RobotClient
     logging.disable(logging.CRITICAL)  # Viam's kit talks while it dials, and a check should print one line
     key = the_key()
     pretend = key["hostname"].startswith(PRETEND)
     clock = asyncio.get_running_loop().time
-    until = clock() + args.wait
+    until = clock() + wait
     while True:
-        robot, result, words = None, "FAIL", "The box is on Viam but has no sensor yet. It may still be fetching its reader."
+        robot, quiet = None, None
         try:
             options = RobotClient.Options.with_api_key(api_key=key["credentials"]["payload"],
                                                        api_key_id=key["credentials"]["authEntity"])
             robot = await asyncio.wait_for(RobotClient.at_address(key["hostname"], options), 30)
-            sensors = [n.name for n in robot.resource_names if n.type == "component" and n.subtype == "sensor"]
-            for name in sorted(sensors, key=lambda n: n != SENSOR):
-                result, words = judge(dict(await Sensor.from_robot(robot, name).get_readings(timeout=15)), pretend)
-                if result != "FAIL":
-                    break
+            result, words, quiet = await asyncio.wait_for(ask_all(robot, pretend, must), 40)
         except Exception as problem:  # a box that is starting refuses in several ways
             said = str(problem).replace(key["credentials"]["payload"], "<key>") or type(problem).__name__
             result, words = "FAIL", "The box did not answer through Viam: " + said[:200]
         finally:
             if robot:
-                await robot.close()
-        if result != "FAIL" or clock() > until:
+                try:
+                    await asyncio.wait_for(robot.close(), 10)
+                except Exception:
+                    pass  # the answer is already in hand, or there will be another go
+        if (result != "FAIL" and not quiet) or clock() > until:
             break
         await asyncio.sleep(5)
+    return result, words, quiet
+
+
+async def check(args):
+    result, words, _ = await look(args.wait)
     print("%s: %s" % (result, words))
     return 0 if result == "PASS" else 1
 
@@ -304,7 +1011,7 @@ def bundle(work, namespace, org_id, version, **places):
     (work / "meta.json").write_text(json.dumps({
         "module_id": "%s:njordlink-app" % namespace,
         "visibility": "public",  # Viam hosts nothing else
-        "description": "The NjordLINK app. It shows a boat's NMEA 2000 readings and changes nothing aboard.",
+        "description": APP + " It shows a boat's readings, and switches things aboard only if her owner turns that on.",
         "applications": [{
             "name": "njordlink", "type": "single_machine", "entrypoint": "dist/index.html", "allowedOrgIds": [org_id],
             "customizations": {"machinePicker": {"heading": "Your boat", "subheading": "Pick the box to look at."}},
@@ -326,53 +1033,64 @@ async def publish(args):
     door, viam = await account()
     try:
         org = next((o for o in await viam.list_organizations() if o.public_namespace == args.namespace), None)
+        if org:
+            await not_somebody_elses(viam, org, "njordlink-app", APP)
     finally:
         door.close()
     if not org:
         raise Stop("None of the owner's organisations has the namespace %s. The owner sets it once, on Viam's site,\n"
                    "under their organisation's settings." % args.namespace)
 
-    def viam_tool(where, *what):
-        return subprocess.run(["viam", "module", *what], cwd=where, timeout=300, capture_output=True, text=True)
-
-    with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory() as aside:
+    with tempfile.TemporaryDirectory() as work:
         bundle(work, args.namespace, org.id, args.version)
-        done = first = viam_tool(work, "update")
-        if done.returncode:  # the first time there's nothing to update
-            made = viam_tool(aside, "create", "--name", "njordlink-app", "--public-namespace", args.namespace)
-            done = first if made.returncode else viam_tool(work, "update")
-        if not done.returncode:
-            done = viam_tool(work, "upload", "--version", args.version, "--platform", "any", "--upload", "app.tar.gz")
-        if done.returncode:
-            raise Stop("Viam said no: " + (done.stderr or done.stdout).strip()[-400:])
+        upload(work, args.namespace, "njordlink-app", args.version, "app.tar.gz")
     print("Viam has it. In a few minutes open https://njordlink_%s.viamapplications.com on any phone." % args.namespace)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     todo = ap.add_subparsers(dest="what", required=True)
+    now = datetime.datetime.now(datetime.timezone.utc)  # each upload needs a higher number, with no leading noughts
+    version = "0.%s.%d" % (now.strftime("%Y%m%d"), now.hour * 3600 + now.minute * 60 + now.second)
+    ap.set_defaults(version=version)
     todo.add_parser("login")
-    for name in ("setup", "machines", "use", "forget"):
+    todo.add_parser("signin").add_argument("--hold", action="store_true", help="wait for the owner's yes (compose.yaml does this)")
+    todo.add_parser("connectors").add_argument("--json", action="store_true", help="everything, for an agent to read")
+    for name in ("setup", "machines", "use", "forget", "move", "undo-move"):
         one = todo.add_parser(name)
         one.add_argument("--org", help="organisation, by name or id")
         if name == "setup":
             one.add_argument("--location", help="location, by name or id")
-        if name == "use":
+            one.add_argument("--with", dest="with_", metavar="ID,ID", help="the connectors to pretend. `connectors` lists them")
+        if name in ("use", "move", "undo-move"):
             one.add_argument("name", help="the machine's name or id")
+        if name in ("move", "undo-move"):
+            one.add_argument("--owner-said-yes", action="store_true")
+        if name == "move":
+            one.add_argument("--port", action="append", default=[], metavar="ID=PORT",
+                             help="a program's port or address on the real box, or its settings as JSON")
+            one.add_argument("--skip", action="append", default=[], metavar="ID", help="leave this program behind")
+            one.add_argument("--wait", type=int, default=120, help="seconds to keep trying for an answer at the end")
     todo.add_parser("check").add_argument("--wait", type=int, default=120, help="seconds to keep trying while a box starts")
     todo.add_parser("serve").add_argument("--port", type=int, default=8012)
+    out = todo.add_parser("send")
+    out.add_argument("folder", help="mine/NAME or connectors/NAME")
+    out.add_argument("--name", help="what its sensor is called on the box. Two names give two sensors from one program")
+    out.add_argument("--attributes", default="{}", help="the program's settings, as JSON")
+    out.add_argument("--owner-said-yes", action="store_true")
     pub = todo.add_parser("publish")
     pub.add_argument("--namespace", required=True)
-    now = datetime.datetime.now(datetime.timezone.utc)  # each upload needs a higher number, with no leading noughts
-    pub.add_argument("--version", default="0.%s.%d" % (now.strftime("%Y%m%d"), now.hour * 3600 + now.minute * 60 + now.second))
+    pub.add_argument("--version", default=version)
     pub.add_argument("--owner-said-yes", action="store_true")
     args = ap.parse_args(argv)
     try:
         if args.what == "login":
             return subprocess.run(["viam", "login", "--no-browser"]).returncode
-        if args.what == "serve":
-            return serve(args)
-        return asyncio.run(globals()[args.what](args)) or 0
+        if args.what in ("serve", "signin"):
+            return globals()[args.what](args)
+        if args.what == "connectors":
+            return connectors(args) or 0
+        return asyncio.run(globals()[args.what.replace("-", "_")](args)) or 0
     except Stop as why:
         print(why, file=sys.stderr)
         return 2

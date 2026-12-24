@@ -43,5 +43,5 @@ export function figures(app, list) {
   return drawn.length ? h("div.figures", {}, drawn) : null;
 }
 
-/** On or Off as words. Never a switch: nothing in this app can move anything aboard. */
+/** Is it on, by a reading that is still fresh? */
 export const isOn = (app, name) => app.readings[name]?.value === true && !read(app, name).old;

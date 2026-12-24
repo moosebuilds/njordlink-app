@@ -2,6 +2,7 @@
 //
 // A panel is {id, tab, size, needs, likes, title, draw}:
 //   needs   lists of reading names. The panel appears once every name in any one list has arrived.
+//   starts  or how names start, for what can't be listed beforehand. Any reading that begins with one of them will do.
 //   likes   names it also draws when they're there.
 //   size    roughly how tall it is, so the columns come out even.
 //   title   (app) => words
@@ -29,7 +30,8 @@ export function choose(seen, settings) {
   const shown = PANELS.filter((panel) => {
     // Hiding a thing never hides its alerts.
     const names = panel.id === "alerts" ? seen : left;
-    return panel.needs.some((list) => list.every((name) => name in names));
+    return panel.needs.some((list) => list.every((name) => name in names))
+      || (panel.starts && Object.keys(names).some((name) => panel.starts.some((start) => name.startsWith(start))));
   });
   // A boat with little aboard gets one page, not a row of tabs with one card behind each.
   const alone = shown.filter((panel) => panel.id !== "alerts").length < 4 || !shown.some((panel) => panel.tab === "boat");

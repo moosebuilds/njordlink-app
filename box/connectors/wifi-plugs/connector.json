@@ -1,0 +1,26 @@
+{
+  "id": "wifi-plugs",
+  "label": "Wi-Fi plugs and relays",
+  "ask": "Are there any smart plugs or relays on the boat's Wi-Fi, a Shelly or one that runs Tasmota? What does each one switch?",
+  "buy": "A Shelly plug or relay of the second generation or later, or any plug that runs Tasmota, joined to the same Wi-Fi as the box. Some Shelly relays run on 12 V: check the one you buy. A plug that just pushes into a socket needs no wiring. Anything wired into the mains is an electrician's job. Ask your router to give each plug the same address every time.",
+  "plug": "network",
+  "port": "127.0.0.1:18080",
+  "component": {
+    "name": "wifi-plugs",
+    "model": "wifi-plugs",
+    "attributes": {
+      "plugs": [
+        {"id": "cabin_heater", "label": "Cabin heater", "address": "127.0.0.1:18080", "kind": "shelly", "channel": 0},
+        {"id": "dehumidifier", "label": "Dehumidifier", "address": "127.0.0.1:18081", "kind": "shelly", "channel": 0},
+        {"id": "galley_lights", "label": "Galley lights", "address": "127.0.0.1:18082", "kind": "tasmota", "channel": 0}
+      ]
+    }
+  },
+  "stage": "Runs on three pretend plugs. Not tried on a real Shelly or Tasmota. A plug that wants a password can't be used yet, because passwords aren't handled.",
+  "sources": [
+    "https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Switch",
+    "https://shelly-api-docs.shelly.cloud/gen2/General/RPCChannels",
+    "https://tasmota.github.io/docs/Commands/",
+    "https://tasmota.github.io/docs/JSON-Status-Responses/"
+  ]
+}

@@ -1,27 +1,158 @@
 # AGENTS.md: how an AI agent uses this folder
 
-You are an AI agent. "The owner" is the person you are working for.
+You are an AI agent. "The owner" is the person you are working for. Do every step you can yourself. Ask them only what they alone know, and hand them only what's marked **Owner**.
 
-## Start here: "Do you have a real box yet?"
+## Set them up
 
-If the owner asks you to set them up, ask them exactly that, and wait. Then read [box/README.md](box/README.md) and follow it.
+If the owner asks you to set them up, follow this in order. Run the commands in `box/`, one at a time. They're the same on a Mac, Windows and Linux, because everything runs in Docker. One that has something to settle exits 2 and says what. If it's the owner's to settle, ask.
 
-- **"No."** Tell them: "Fine, I'll build you a pretend one. It runs the same software as a real box, and only the boat's wires are made up." Follow "If you haven't got a box".
-- **"Yes."** Follow "If you have a box". Don't build a pretend one, and don't change any setting on theirs.
+### 1. Ask what they've got
 
-Work out what their computer is yourself. The commands are the same on a Mac, Windows and Linux, because everything runs in Docker. Then, in order:
+Ask exactly this, and wait: **"Do you have a real box yet?"**
 
-1. **Look before you ask.** Run `docker version` and `docker compose version`. If Docker is missing, installing it is a Human step: it needs the owner's password and their yes to its terms. On Windows it may also need a restart.
-2. **Human step: the Viam account.** The owner opens it themselves at https://app.viam.com, and picks their own password. Never choose one, never ask for it, and never accept terms for them. If they already have one, carry on.
-3. **Human step: signing in.** `login` prints an address and then waits, so start it in the background, read what it printed, and give the owner the address. If you can't do that, ask them to run it in a terminal of their own. It stops by itself once they've said yes.
-4. Run the rest yourself, one command at a time. A command that has something to settle exits 2 and says what. If it's the owner's to settle, such as which organisation, ask.
-5. **The check decides.** PASS means the figures went from the wires, through Viam, and back. FAIL means stop and show it. UNCONFIRMED is right for a real box, and only the owner can turn it into a yes.
-6. Give the owner http://127.0.0.1:8012/ and tell them what they're looking at: a pretend boat, or theirs.
-7. **Ask before `publish`,** and read them what it says first. It makes the app's files public.
+- **"No."** Say: "Fine, I'll build you a pretend one. It runs the same software as a real box, and only the boat's wires and plugs are made up."
+- **"Yes."** Do steps 2 to 4, then "If they have a real box". Don't build a pretend one.
 
-Never open, print or copy a key. They live in Docker's own store, and you don't need to see one. Never print where a real boat is.
+Then find out what's aboard. Read the `ask` line in each `box/connectors/*/connector.json`, and put them all in one short numbered list the owner can answer in one go. Each yes is a pick, and its `id` is what step 5 wants. The instruments are always there, so `nmea2000` needs no pick. A Victron GX covers the battery monitor and the solar charger, so never pick those with it for a real boat.
 
-Tell the owner what hasn't been tried, from the end of `box/README.md`. If something there breaks, show them, fix it in their copy, and say what you changed.
+If they say "just show me", pick the lot:
+
+```
+engine-j1939,engine-nmea2000,mastervolt-nmea2000,n2k-switching,victron-gx,victron-solar,victron-ve-direct,wifi-plugs
+```
+
+Tell them that no boat has all of these. Three things then report one house battery, and two report one engine, so those figures jump about.
+
+### 2. Docker
+
+Run `docker version` and `docker compose version`. It's right when both print a version and the first has a `Server` part. With no `Server` part Docker is there but isn't running, so start it.
+
+If it's missing, install it yourself:
+
+| Computer | Command |
+|---|---|
+| Windows | `winget install -e --id Docker.DockerDesktop` |
+| Mac | `brew install --cask docker-desktop` (Homebrew's older name for it is `docker`) |
+| Linux | Docker's own packages, from its page for their system: https://docs.docker.com/engine/install/ |
+
+If there's no `winget` or `brew`, use the installer on Docker's page for [Windows](https://docs.docker.com/desktop/setup/install/windows-install/) or a [Mac](https://docs.docker.com/desktop/setup/install/mac-install/). Docker Desktop on Windows also needs WSL 2, which `wsl --install` adds. On Linux, `sudo usermod -aG docker $USER` and signing in again saves typing `sudo` each time. It also gives that account full control of the computer, so ask first.
+
+**Owner:** their computer's password, Docker's terms, and any restart. Docker Desktop shows its terms the first time it opens and does nothing until they're accepted. Never accept them yourself.
+
+Then build, here and after every update to this folder:
+
+```
+docker compose build tools box app
+```
+
+It's right when it ends with no error. An old build answers without the newer commands.
+
+### 3. The Viam account
+
+Ask: **"Have you got a Viam account? If not, may I open one for you?"** Give them the address of Viam's terms and ask for a yes to those too. If they have an account, go to step 4.
+
+- **With both yeses, and a browser you can use:** open https://app.viam.com and fill in the form with the owner's own name and email. The owner types the password. If they'd rather you made one, put it straight into their password manager and never print it. **Owner:** press the link in Viam's email.
+- **With no browser:** give them https://app.viam.com and wait until they say it's done.
+
+Never accept terms without a yes. Never type a card number: nothing here needs one.
+
+It's right when they can see their own organisation at https://app.viam.com.
+
+### 4. Sign in
+
+```
+docker compose up -d signin
+docker compose run --rm tools signin
+```
+
+The second prints "Give the owner this address", with the address under it. **Owner:** open it, check the code matches, and say yes. Run the second one again, and it's right when it says "The owner is signed in to Viam."
+
+### 5. Build it and look
+
+Put their picks after `--with`:
+
+```
+docker compose run --rm tools setup --with engine-j1939,wifi-plugs
+docker compose up -d --build --force-recreate box app
+docker compose run --rm tools check
+```
+
+1. `setup` is right when it says "Made the pretend box: pretend-njordlink". If it says a program needs a namespace, that's a short public name for the owner's organisation. **Owner:** choose one and set it, once, in the organisation's settings on Viam's site. Then run `setup` again.
+2. `up` is right when it says `box` and `app` have started.
+3. `check` is right when it says **PASS**: the figures went from the pretend wires, through Viam, and back. The first time, the box takes a few minutes to fetch its programs, so give a FAIL one more try. After that stop, and show the owner what it said.
+
+Give the owner **http://127.0.0.1:8012/**. It's right when the top of the page says PRETEND BOAT. Tell them that's what it is.
+
+If they picked something that switches, show them one thing to press under "What's on": "Cabin lights" for `n2k-switching`, "Dehumidifier" for `wifi-plugs`, or "Deck lights" for `victron-gx`. The control turns a few seconds later, once the pretend plug itself says it has.
+
+### If they have a real box
+
+They have to be able to see it in their own Viam account. If they can't, that's a question for the maker.
+
+```
+docker compose run --rm tools machines
+docker compose run --rm tools use "the name it has there"
+docker compose up -d --build app
+docker compose run --rm tools check
+```
+
+`use` changes no setting on the box. `check` says **UNCONFIRMED**, which is right: only the owner can say whether the figures are true, by comparing the app with the boat's own displays.
+
+What comes in by another plug, such as a Yanmar's or a Victron's, needs its program on the box. Do that as in "The day the real box arrives", but with `send`, one connector at a time:
+
+```
+docker compose run --rm tools send connectors/engine-j1939 --attributes '{"channel": "/dev/ttyACM0"}'
+```
+
+It stops, and says what it would put on the box. Give the real port or address in `--attributes`, because anything you leave out keeps the pretend box's.
+
+## Rules for all of it
+
+- **The check decides.** Never round FAIL or UNCONFIRMED up to a yes.
+- **Never change a real box without the owner's yes.** `send`, `move` and `undo-move` stop and say what they'd do until you add `--owner-said-yes`. Read that to the owner first.
+- **Never open, print or copy a key.** They live in Docker's own store, and you don't need to see one. Never print where a real boat is.
+- **Ask before `publish`,** and read them what it says first. It makes the app's files public.
+- Say what hasn't been tried: no connector has met the real thing it's for. The rest is at the end of [box/README.md](box/README.md). If something breaks, show them, fix it in their copy, and say what you changed.
+
+## Write a program for something that isn't in the list
+
+Anything the box can reach by USB or on the boat's network can go on the app's screen.
+
+1. **Copy the example.** `box/mine/example-lamp/` is a whole program in one short file. Copy that folder to `box/mine/NAME/`, with a name in small letters, numbers and dashes.
+2. **Change `main.py`.** `get_readings` gives back `{name: {"value", "unit", "at"}}`. Use the names and units in the table in `app/web/readings.js`, because the app leaves out a name it doesn't know. For a new one, add it there, to `KNOWN_UNITS` in `app/web/sources/real_box.js` and to `app/web/kit.js`, with a panel that draws it: [app/README.md](app/README.md) says how. `at` is when the figure was read, not when it was asked for. Leave out what you haven't had. Anything `main.py` imports goes in `requirements.txt`.
+3. **To switch something,** send `switch.<id>` with the unit `on/off` and a `label`, and take `{"switch": "<id>", "on": true}` in `do_command`, once for each press. Say how the thing is by asking it, never by remembering the order. Never switch steering, an engine, a windlass, a thruster or gas.
+4. **Try it on the pretend box first.** The thing itself isn't there. Either have the program make up its figures for now, and take that out before it goes near a real box. Or play the plug too: give it a folder in `box/connectors/`, with a `connector.json`, a `pretend.py` and a `module/` like its neighbours', and pick it with `setup --with`. For a folder in `mine/`:
+
+   ```
+   docker compose run --rm tools send mine/NAME
+   docker compose run --rm tools check
+   ```
+
+   `send` is right when it says "Viam has NAME". `check` is right when it says PASS and has NAME among the other sensors. The first time takes a few minutes. If it isn't there, `docker compose logs box` says why.
+5. **Send it again to update it.** The program is private to the owner's organisation. Never put a password or key in one: `send` refuses the keys it knows, and can't know the others.
+
+To try the example as it is, use `send mine/example-lamp`. The app shows "Practice lamp", and you can press it. There's no lamp, so keep it off a real box.
+
+## The day the real box arrives
+
+1. **Buy and fit.** Each connector's `buy` line says what a real box needs. A real box has one NMEA 2000 plug, 4 USB ports and the network. **Owner:** buying it, and having it fitted. Anything on an engine or the mains is a job for somebody who knows it. Never join the box's NMEA 2000 plug to an engine's own network.
+2. **See it.** The box has to be in the owner's own Viam account. `docker compose run --rm tools machines` lists it. Leave the pretend one there for now.
+3. **Ask what would happen.** Give each program its place on the real box, or leave it behind:
+
+   ```
+   docker compose run --rm tools move "the name it has there" --port engine-j1939=/dev/ttyACM0 --skip example-lamp
+   ```
+
+   It changes nothing and lists what the box would gain. One with several settings asks for them as JSON, and says what they're called.
+4. **Get the owner's yes** to that list. Then run it again with `--owner-said-yes`. It's right when it says "Every program is answering."
+5. **Compare** the app with the boat's own displays, with the owner aboard. Until then every figure is UNCONFIRMED.
+6. `docker compose stop box` stops the pretend one. If anything's wrong, `undo-move "the name it has there"` takes off what `move` put on, and nothing else.
+
+**Victron relays.** A relay on a GX can start a generator, so no command here carries one over, and the app shows none until its settings name it. Ask the owner what each relay does. Name only one that's set to Manual on the GX and is safe to press, in `relays`, with the owner's own words as its `label`.
+
+**Switching starts off on a real boat.** On the pretend one a press moves nothing. On a real one it moves the real thing, perhaps with nobody aboard, and anybody holding the app can do it. So the owner turns it on themselves, in the app's Settings, and names each numbered switch. The app asks first at every press until they say otherwise. Numbered switches also need a part the box may not have: [app/REAL_BOX.md](app/REAL_BOX.md#switching).
+
+In Windows' own PowerShell, put a `\` before each `"` inside a JSON setting.
 
 ## The recipes
 
@@ -59,7 +190,7 @@ Every check exits 0 on PASS and 1 on anything else.
 
 ## Moving to a real box
 
-No recipe has done this. What a shop-bought box sends is UNMEASURED.
+This is for a recipe. For the app, follow "The day the real box arrives" above. No recipe has done it, and what a shop-bought box sends is UNMEASURED.
 
 1. Get the owner's key from the maker, and keep it out of every file in this folder.
 2. Save one real reply with its position already taken out. Don't open or print the raw one: whatever you read goes to your maker.

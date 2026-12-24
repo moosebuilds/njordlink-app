@@ -1,10 +1,10 @@
 # Connecting a real NjordLINK+ box
 
-This source decodes NMEA 2000 frames from a NjordLINK+ box in the browser, read-only. It never writes or sends a frame to the boat's network.
+This source decodes NMEA 2000 frames from a NjordLINK+ box in the browser. It never writes or sends a frame to the boat's network. [Switching](#switching) goes another way, one switch at a time.
 
 ## How it's joined to Viam
 
-`sources/real_box.js` takes a function that fetches the box's reply, so it carries no Viam code. `sources/viam.js` gives it one when the page has been joined to Viam, which `connect.js` in the package's `box/viam-app/` does. It signs in with the cookie Viam's hosting leaves, asks the machine for its sensors, and reads the first one that sends NMEA 2000 messages, trying `all-pgn` first.
+`sources/real_box.js` takes a function that fetches the box's reply, so it carries no Viam code. `sources/viam.js` gives it one when the page has been joined to Viam, which `connect.js` in the package's `box/viam-app/` does. It signs in with the cookie Viam's hosting leaves, asks the machine for its sensors, and joins the answers of every one that sends NMEA 2000 messages or readings by name. Of two readings with one name, the later one is shown.
 
 **Run on 23 December 2026**, in Chromium and WebKit, against a pretend box and against a test box, with no change to the app between them. **WRITTEN, NOT RUN** against a shop-bought NjordLINK+, or on Viam's own hosting.
 
@@ -30,9 +30,32 @@ NMEA 2000 instance numbers are set by the boat's installer and vary between vess
 - **Engines (PGNs 127488, 127489):** instance `0` maps to `engine.port`, instance `1` maps to `engine.starboard`. A single engine arrives as `engine.port` and the app labels it **Engine**.
 - **Batteries (PGNs 127506, 127508):** instance `0` maps to `battery.house`, instance `1` maps to `battery.start`.
 - **Port and starboard or house and start are swapped on some boats.** Both can be renamed in the app's settings without changing the decoder.
-- **Batteries numbered 2 or more** are read, but no panel shows them yet.
+- **Batteries numbered 2 or more** show in the battery panel under their number, such as **Battery 3**. The low-battery alerts, the 24-hour panel and Ask My Boat use battery 0 only.
 - **Tanks (PGN 127505):** grouped by fluid type (`fuel`, `water`, `waste` for black water, `grey`, `livewell`, `oil`, `gasoline`) and instance (`tank.fuel.level` for instance 0, `tank.fuel.<n>.level` for further tanks).
-- **Switches (PGN 127501):** read-only (`switch.<bank>.<n>`, `on/off`).
+- **Switches (PGN 127501):** `switch.<bank>.<n>`, `on/off`. Pressing one doesn't go through this file. See [Switching](#switching).
+
+## Switching
+
+The app can ask for a switch to go on or off. `connect.js` builds the order itself, from a switch the box has just reported and the word on or off. It refuses anything else.
+
+| The switch | Where the order goes | What is sent |
+|---|---|---|
+| `switch.<bank>.<n>` | the component called `sender`, Viam's own `viamboat:sender` | `{"pgn": 127502, "src": 255, "fields": {"Instance": <bank>, "Switch<n>": "On"}}`. Every other switch goes as "leave it alone" |
+| `switch.<id>` | the sensor that sent that reading | `{"switch": "<id>", "on": true}`, answered with `{"asked": true}` |
+
+A box's answer means only that it took the order. The control turns when a later reading agrees, and after 10 seconds without one it says so.
+
+A box with no `sender` shows its numbered switches as words. To add one, its owner puts this in the box's settings on Viam's site, with the `reader` its other parts use:
+
+```json
+{"name": "sender", "api": "rdk:component:generic", "model": "viam-labs:viamboat:sender", "attributes": {"reader": "ikonvert:/dev/ttyAMA0"}}
+```
+
+A Victron GX's relays appear only if the program's `relays` setting names them, because one can start a generator. The program refuses an order for any other.
+
+**Run on 24 December 2026** through Viam's own service on a pretend box: the order went out as one 127502 message. **WRITTEN, NOT RUN** on a real NjordLINK+ or against real digital switching. Some makes listen for 127502 only once their installer has turned that on.
+
+It never steers, starts an engine, or works a windlass, thruster or gas valve. The app refuses a switch whose name says it's one of those, or a generator. It can't tell from a number, so leave those without a name.
 
 ## Timestamps, newest-wins, AIS and stale frames
 
@@ -73,5 +96,12 @@ Other Viam sensors return single fields by name. **That form is UNMEASURED here.
 | `coordinate` | `{ latitude, longitude }` | `deg` | Matches `GetPosition` GeoPoint fields |
 | `compass_heading` | number `0..360` | `deg` | No `reference` set (Viam docs omit true/magnetic) |
 | Known app reading name | `{ value, unit, at?, reference? }` | must match app unit | `MESSAGE_SHAPE.md` / app reading table |
+| `battery.house.power` | `{ value, unit, at }` | `W` | Below zero while she uses more than she makes |
+| `solar.today` | `{ value, unit, at }` | `kWh` | What the panels have made since the morning |
+| `switch.<id>` | `{ value, unit, at, label }` | `on/off` | `<id>` is small letters, digits and `_`, and not a number alone |
+| `switch.<id>`, never read yet | `{ value: null, unit, at, label, trouble }` | `on/off` | `trouble` says why in plain words. The app shows "Not answering" and the reason, with nothing to press |
+| `power.<id>` | `{ value, unit, at }` | `W` | Shown beside `switch.<id>` |
+
+The programs in the package's `box/connectors/` send these by name. **Run** on their pretend plugs only, never on the real thing. The app shows time left in hours, and `boost_pressure` from an engine's NMEA 2000 message as boost.
 
 All other bare or undocumented fields are skipped and counted in `source.stats()`.

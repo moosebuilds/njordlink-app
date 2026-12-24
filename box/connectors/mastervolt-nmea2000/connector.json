@@ -1,0 +1,15 @@
+{
+  "id": "mastervolt-nmea2000",
+  "label": "Mastervolt batteries, charger and inverter",
+  "ask": "Is there a Mastervolt system aboard, with Mastervolt's MasterBus to NMEA 2000 interface fitted? MasterBus itself is Mastervolt's private language and isn't read here, so it needs that interface.",
+  "buy": "Mastervolt's MasterBus to NMEA 2000 interface (part 77031800), set up by somebody with Mastervolt's own program, MasterAdjust. It sends nothing useful until its readings are set up there.",
+  "plug": "nmea2000",
+  "port": null,
+  "component": null,
+  "stage": "Checked only against the public message layouts. Not tried with Viam's reader or a real Mastervolt system. The app shows the house battery from it, and doesn't show the charger, inverter or shore power yet.",
+  "sources": [
+    "https://github.com/canboat/canboat/blob/master/docs/canboat.json",
+    "https://www.mastervolt.com/products/network-components/masterbus/masterbus-interfaces/masterbus-nmea2000-interface/",
+    "https://shop.pelagic-power.com/products/mastervolt-77031800-nmea2000-interface"
+  ]
+}

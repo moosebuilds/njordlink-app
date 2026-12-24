@@ -15,6 +15,7 @@ import { BOATS } from "./sources/boats.js";
 import { httpBoat } from "./sources/http.js";
 import { pretendBoat } from "./sources/pretend.js";
 import { viamBoat } from "./sources/viam.js";
+import { makeSwitches } from "./switching.js";
 
 const QUIET = 10; // seconds without an answer before the chip says so
 const REFRESH = 300; // seconds a stored history is used for
@@ -46,6 +47,7 @@ const app = {
   decided: {}, // what alerts.js made of them
   get settings() { return book.settings; },
   now: () => Date.now() / 1000,
+  quiet: () => app.now() - (heard || opened) > QUIET,
   thing: (id) => nameOf(id, book.settings, app.seen),
   boatName: () => book.settings.boatName || source.name || "My boat",
   alertName: (id) => (ALERTS[id].alone ? ALERTS[id].label : `${app.thing(ALERTS[id].thing)} ${ALERTS[id].label}`),
@@ -95,6 +97,8 @@ const app = {
     location.reload();
   },
 };
+
+app.switches = makeSwitches(app); // null when this boat can't be asked
 
 function sayForgetful() {
   if (forgetful) return;
@@ -172,7 +176,7 @@ function putShelf() {
 }
 
 function render() {
-  const quiet = app.now() - (heard || opened) > QUIET;
+  const quiet = app.quiet();
   const page = find("#page");
   drawHead(quiet);
   if (!book.settings.ready) {
@@ -205,6 +209,7 @@ find("#chip").onclick = pickBoat;
 source.start((arrived) => {
   heard = app.now();
   take(app.seen, arrived, heard);
+  app.switches?.heard(arrived);
   remember();
   render();
 });

@@ -4,6 +4,8 @@ import { h, s } from "../draw.js";
 import { figure, figures, read } from "../figure.js";
 import { compass } from "../readings.js";
 
+const DEPTHS = { "below surface": "Depth from the surface", "below transducer": "Depth from the sounder" };
+
 /** The wind as an arrow blowing across a bow-up boat. */
 function windPicture(app) {
   const angle = read(app, "wind.angle");
@@ -31,14 +33,14 @@ export default {
   size: 4,
   needs: [["depth"], ["water.temperature"], ["wind.speed"], ["wind.direction"], ["wind.angle"],
     ["ais.nearest.distance"], ["ais.nearest.name"]],
-  likes: ["wind.gust"],
+  likes: ["wind.gust", "depth.reference"],
   title: () => "Around her",
   draw(app) {
     const from = read(app, "wind.direction");
     const wind = from && !from.old ? `${app.thing("wind") === "Wind instrument" ? "Wind" : app.thing("wind")}, ${compass(from.raw)}` : "Wind";
     return [
       figures(app, [
-        ["depth", { label: "Depth", big: true, state: app.decided.depth?.state === "alert" ? "warn" : "" }],
+        ["depth", { label: DEPTHS[read(app, "depth.reference")?.value] || "Depth", big: true, state: app.decided.depth?.state === "alert" ? "warn" : "" }],
         ["wind.speed", { label: wind }],
         ["wind.gust", { label: "Gusts" }],
         ["water.temperature", { label: "Water" }],

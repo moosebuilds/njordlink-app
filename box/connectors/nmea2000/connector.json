@@ -1,0 +1,14 @@
+{
+  "id": "nmea2000",
+  "label": "NMEA 2000 instruments",
+  "ask": "Is there an NMEA 2000 network aboard, with things like GPS, depth and wind on it? The pretend boat always has one.",
+  "buy": "Nothing to read it with, because the box has an NMEA 2000 plug. You may need a cable and a T-piece to reach your boat's network.",
+  "plug": "nmea2000",
+  "port": null,
+  "component": null,
+  "stage": "These messages went through Viam's own reader on a pretend box on 23 December 2026. Not tried on a real box.",
+  "sources": [
+    "https://github.com/canboat/canboat/blob/master/docs/canboat.json",
+    "https://digitalyacht.co.uk/product/njordlinkplus/"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "victron-ve-direct",
+  "label": "Victron battery monitor",
+  "ask": "Is there a Victron battery monitor aboard, such as a SmartShunt or a BMV?",
+  "buy": "Victron's own VE.Direct to USB cable, part ASS030530000. You need one for each Victron device. It goes from the VE.Direct socket on the battery monitor to a USB port on the box.",
+  "plug": "usb-serial",
+  "port": "/dev/ttyUSB0",
+  "component": {
+    "name": "victron-battery",
+    "model": "ve-direct",
+    "attributes": { "channel": "/dev/ttyUSB0" }
+  },
+  "stage": "Runs on the pretend cable. Not tried on a Victron.",
+  "sources": [
+    "https://www.victronenergy.com/upload/documents/VE.Direct-Protocol-3.33.pdf",
+    "https://www.victronenergy.com/live/vedirect_protocol:faq"
+  ]
+}

@@ -2,6 +2,7 @@
 // Takes a fetchReply() function so this module has no Viam SDK dependency and never writes or sends frames.
 // Exposes the app source interface: start(onReadings), stop(), history(name, hours).
 
+import { isNamedSwitch, isPower } from "../readings.js";
 import { isNamedMessage, readNamedMessage } from "./named_messages.js";
 import { RAPID_PGNS, decodeFrame, distanceMetres, headerTimeNear } from "./nmea2000.js";
 
@@ -46,10 +47,21 @@ const KNOWN_UNITS = {
   "engine.starboard.fuel_rate": { unit: "L/h", min: 0, max: 2000 },
   "engine.port.hours": { unit: "h", min: 0, max: 200000 },
   "engine.starboard.hours": { unit: "h", min: 0, max: 200000 },
+  "engine.port.throttle": { unit: "%", min: 0, max: 100 },
+  "engine.starboard.throttle": { unit: "%", min: 0, max: 100 },
+  "engine.port.boost": { unit: "kPa", min: 0, max: 500 },
+  "engine.starboard.boost": { unit: "kPa", min: 0, max: 500 },
+  "engine.port.intake": { unit: "C", min: -40, max: 200 },
+  "engine.starboard.intake": { unit: "C", min: -40, max: 200 },
+  "engine.port.voltage": { unit: "V", min: 0, max: 100 },
+  "engine.starboard.voltage": { unit: "V", min: 0, max: 100 },
+  "engine.port.faults": { unit: "text", type: "text" },
+  "engine.starboard.faults": { unit: "text", type: "text" },
   "battery.house.voltage": { unit: "V", min: 0, max: 100 },
   "battery.start.voltage": { unit: "V", min: 0, max: 100 },
   "battery.house.current": { unit: "A", min: -2000, max: 2000 },
   "battery.start.current": { unit: "A", min: -2000, max: 2000 },
+  "battery.house.power": { unit: "W", min: -100000, max: 100000 },
   "battery.house.charge": { unit: "%", min: 0, max: 100 },
   "battery.start.charge": { unit: "%", min: 0, max: 100 },
   "tank.fuel.level": { unit: "%", min: 0, max: 100 },
@@ -60,7 +72,11 @@ const KNOWN_UNITS = {
   "shore.connected": { unit: "on/off", type: "boolean" },
   "generator.running": { unit: "on/off", type: "boolean" },
   "solar.power": { unit: "W", min: 0, max: 50000 },
+  "solar.today": { unit: "kWh", min: 0, max: 1000 },
 };
+
+const A_SWITCH = { unit: "on/off", type: "boolean" }; // switch.<id>, from a program that gives its switches names
+const A_POWER = { unit: "W", min: -100000, max: 100000 }; // power.<id>, what goes through that switch
 
 function isFiniteNumber(v) {
   return typeof v === "number" && Number.isFinite(v);
@@ -103,12 +119,22 @@ function decodeNamedField(key, val, arrivedAt, windowSec) {
   }
 
   // Explicit { value, unit, at?, reference? } entry matching a known reading name and unit.
-  const spec = KNOWN_UNITS[key];
+  const spec = KNOWN_UNITS[key] || (isNamedSwitch(key) ? A_SWITCH : isPower(key) ? A_POWER : null);
   if (spec && isPlainObject(val) && val.unit === spec.unit) {
-    const at = resolveTimestamp(val.at, arrivedAt, windowSec);
-    if (spec.type === "boolean") {
-      if (typeof val.value === "boolean") {
+    // A reader that has lost its engine or battery keeps the last figure with its old time. However old that is, it's
+    // the truth, and a new time would show a dead figure as live.
+    const isPast = isFiniteNumber(val.at) && val.at <= arrivedAt;
+    const at = isPast ? val.at : resolveTimestamp(val.at, arrivedAt, windowSec);
+    if (spec.type === "text") {
+      if (typeof val.value === "string" && val.value.trim() !== "") {
         out.push({ name: key, value: val.value, unit: spec.unit, at });
+      }
+    } else if (spec.type === "boolean") {
+      if (typeof val.value === "boolean") {
+        out.push({ name: key, value: val.value, unit: spec.unit, at, ...(spec === A_SWITCH ? { label: val.label } : {}) });
+      } else if (spec === A_SWITCH && val.value === null && typeof val.trouble === "string") {
+        // The program knows of this switch and has never been able to read it. That isn't off.
+        out.push({ name: key, value: null, unit: spec.unit, at, label: val.label, trouble: val.trouble });
       }
     } else if (isFiniteNumber(val.value) && val.value >= spec.min && val.value <= spec.max) {
       const entry = { name: key, value: val.value, unit: spec.unit, at };
@@ -270,6 +296,8 @@ export function createRealBoxSource(fetchReply, options = {}) {
       if (r.reference && VALID_REFERENCES.has(r.reference)) {
         entry.reference = r.reference;
       }
+      if (typeof r.label === "string") entry.label = r.label;
+      if (typeof r.trouble === "string") entry.trouble = r.trouble;
       out[r.name] = entry;
       if (frozen) frozenWinners.add(r.name);
       else frozenWinners.delete(r.name);

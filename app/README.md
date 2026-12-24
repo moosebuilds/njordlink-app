@@ -1,6 +1,6 @@
 # The NjordLINK app
 
-An app for your boat. It looks at what's on her network, builds its own pages from what it finds, and shows it on a phone, a folding phone or a computer. It only reads. Nothing in it can switch anything aboard.
+An app for your boat. It looks at what's on her network, builds its own pages from what it finds, and shows it on a phone, a folding phone or a computer. It reads, and on a boat that takes orders it can switch lights, pumps and the like. On a real boat that's off until you turn it on. It never steers, starts an engine, or works a windlass, thruster or gas valve.
 
 It comes with three pretend boats, so you can try it without a boat. Every figure on them is invented.
 
@@ -31,6 +31,8 @@ To read a box through Viam, real or pretend, follow [the box guide](../box/READM
 - Panels find themselves. One appears when the readings it needs first arrive. A reading that never arrives leaves no gap.
 - A reading that stops goes grey and shows its age. It's never shown as live, and it never clears an alert.
 - Settings shows what was found. Hide things, rename them, change the units and the alerts.
+- What's on has a control for each switch you may press. After a press it says "Asking her", and turns only when the boat says it did. It never asks twice by itself.
+- On a real boat, "Let this app switch things" in Settings starts off. A switch that comes as a number can't be pressed until you name it, and each asks you first unless you say otherwise.
 - AnchorSafe draws a circle round the anchor and warns when she leaves it.
 - Tap any figure for its last 24 hours or 7 days.
 - Ask My Boat answers a few questions with plain code. No AI is called.
@@ -53,6 +55,7 @@ All in `web/`:
 | `panels.js` | The list of panels, and which to show |
 | `panels/` | One file for each panel |
 | `figure.js`, `chart.js`, `draw.js` | A figure, a chart, and the small tools they're drawn with |
+| `switching.js` | What may be switched, what's been asked, and what the boat said back |
 | `settings.js`, `settings-screen.js` | What the owner chose, and the screen to choose it on |
 | `alerts.js` | Which alerts are up. It touches nothing on the page, so it can run on a box too |
 | `ask.js`, `ask-screen.js` | The questions and their answers, and the screen for them |
@@ -90,7 +93,11 @@ The comment at the top of `panels.js` says what each part means. If your panel n
 
 A source is an object with an `id`, a `name`, and three functions: `start(onReadings)`, `stop()` and `history(name, hours)`. `sources/http.js` is a short one to copy. Choose it in `app.js`.
 
+One that can switch things also has `ask(name, on)`. It asks the boat once and returns a promise, which fails if the boat wasn't reached. The answer that counts is the next reading. Without `ask`, switches show as words.
+
 A reading is `name: {value, unit, at}`, where `at` is when it was measured, in seconds since 1970. `heading` and `course` may also carry `reference: "True"` or `"Magnetic"`; any other value is ignored while the reading is kept. A reading with the wrong unit, or a time in the future, is dropped.
+
+A switch is `switch.<id>`, `true` or `false`, with the unit `on/off`. It may carry a `label`, which is what the app calls it.
 
 ## Change the look
 

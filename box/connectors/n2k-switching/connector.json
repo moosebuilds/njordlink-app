@@ -1,0 +1,14 @@
+{
+  "id": "n2k-switching",
+  "label": "Digital switching on the NMEA 2000 network",
+  "ask": "Do you turn lights and pumps on from a screen or a keypad, and do those switches also show on another maker's NMEA 2000 display?",
+  "buy": "Nothing, if it's already on the NMEA 2000 network. Ask whoever fitted it two things: does it listen for the standard switch message, PGN 127502, and which bank number does it use? Some makes only listen once that's been turned on.",
+  "plug": "nmea2000",
+  "port": null,
+  "component": null,
+  "stage": "These messages went both ways through Viam's own reader on a pretend box on 24 December 2026. Not tried on real switching.",
+  "sources": [
+    "https://github.com/canboat/canboat/blob/master/docs/canboat.json",
+    "https://github.com/viam-labs/viamboat"
+  ]
+}

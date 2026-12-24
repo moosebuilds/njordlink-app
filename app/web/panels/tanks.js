@@ -21,13 +21,15 @@ export default {
   tab: "boat",
   size: 4,
   needs: TANKS.map(([id]) => [`${id}.level`]),
-  likes: [],
+  likes: TANKS.map(([id]) => `${id}.capacity`),
   title: () => "Tanks",
   draw(app) {
     return h("div.tanks", {}, TANKS.map(([id, kind]) => {
       const level = read(app, `${id}.level`);
+      const holds = read(app, `${id}.capacity`);
       return level && h("div.tank-box", { "data-id": id }, gauge(level.raw, level.old ? "old" : kind),
-        figure(app, `${id}.level`, { label: app.thing(id) }));
+        figure(app, `${id}.level`, { label: app.thing(id) }),
+        holds && h("p.note", { "data-id": `${id}.capacity` }, `of ${holds.value} ${holds.unit}`));
     }));
   },
 };

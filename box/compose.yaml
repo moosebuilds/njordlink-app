@@ -1,7 +1,10 @@
 # Run these from this folder. README.md says what each does.
-#   docker compose run --rm tools login
-#   docker compose run --rm tools setup
-#   docker compose up -d --build box app
+#   docker compose build tools box app              first, and after every update: an old build lacks the newer commands
+#   docker compose up -d signin
+#   docker compose run --rm tools signin
+#   docker compose run --rm tools setup --with ID,ID
+#   docker compose up -d --build --force-recreate box app
+#   docker compose run --rm tools check
 name: njordlink
 
 services:
@@ -19,12 +22,22 @@ services:
     restart: unless-stopped
 
   tools:
+    image: njordlink-tools
     build: { context: ., target: tools }
-    volumes: [ "owner-keys:/owner-keys", "app-key:/app-key", "box-keys:/box-keys", "../app/web:/app:ro", "./viam-app:/viam-app:ro" ]
+    volumes: [ "owner-keys:/owner-keys", "app-key:/app-key", "box-keys:/box-keys", "../app/web:/app:ro", "./viam-app:/viam-app:ro",
+               "./connectors:/connectors:ro", "./mine:/mine:ro" ]   # mine/ is for the owner's own programs
     environment: [ VIAM_API_KEY_ID, VIAM_API_KEY ]
     profiles: [ tools ]
 
+  signin:                   # waits for the owner to say yes to Viam, so nobody's agent has to. It stops once they have
+    image: njordlink-tools  # the same build as `tools`, so building that one updates both
+    build: { context: ., target: tools }
+    command: [ "signin", "--hold" ]
+    init: true              # so that stopping it is quick
+    volumes: [ "owner-keys:/owner-keys" ]
+    profiles: [ tools ]
+
 volumes:                    # the keys live here, never in this folder
-  owner-keys:               # the sign-in to Viam. Only `tools` sees it
+  owner-keys:               # the sign-in to Viam. Only `tools` and `signin` see it
   app-key:                  # the app's key to one machine
   box-keys:                 # the pretend box's own key

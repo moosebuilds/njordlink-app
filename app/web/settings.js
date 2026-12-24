@@ -44,6 +44,9 @@ export function tidy(raw, boat = {}) {
       temperature: from.units?.temperature === "F" ? "F" : "C",
     },
     alerts,
+    // On a real boat the owner has to turn this on. `askFirst` holds only what they changed for a switch.
+    switching: typeof from.switching === "boolean" ? from.switching : boat.pretend === true,
+    askFirst: Object.fromEntries(pairs(from.askFirst).filter(([, on]) => typeof on === "boolean")),
     anchor: "anchor" in from ? anchorFrom(from.anchor) : anchorFrom(boat.anchor),
   };
 }

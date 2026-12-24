@@ -1,0 +1,13 @@
+{
+  "id": "engine-nmea2000",
+  "label": "Engine that's already on the NMEA 2000 network",
+  "ask": "Do your engine's revs already show on the boat's NMEA 2000 displays?",
+  "buy": "Nothing, if the revs already show there. If they don't, an NMEA 2000 gateway made for your engine. Don't join the box's NMEA 2000 plug straight to an engine's own network.",
+  "plug": "nmea2000",
+  "port": null,
+  "component": null,
+  "stage": "These messages went through Viam's own reader on a pretend box on 23 December 2026. Not tried on a real engine.",
+  "sources": [
+    "https://github.com/canboat/canboat/blob/master/docs/canboat.json"
+  ]
+}
