@@ -59,6 +59,8 @@ export async function boats(token) {
   const tries = await Promise.allSettled(orgs.map((org) => boatsIn(cloud, org)));
   if (orgs.length && tries.every((one) => one.status === "rejected")) throw tries[0].reason;
   const all = tries.flatMap((one) => one.value?.machines || []);
-  all.sort((a, b) => b.seen - a.seen || a.name.localeCompare(b.name));
+  const recent = Date.now() / 1000 - 60; // every box that's on spoke in the last minute, so those keep one order
+  const when = (one) => Math.min(one.seen, recent);
+  all.sort((a, b) => when(b) - when(a) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return { found: all.filter((one) => one.reads), rest: all.filter((one) => !one.reads), silent: orgs.filter((_, i) => tries[i].status === "rejected" || tries[i].value.refused).map((org) => org.name) };
 }
