@@ -49,6 +49,7 @@ export const TABLE = {
   "wind.gust": ["kn", "Gusts"],
   "wind.angle": ["deg", "Wind off the bow"],
   "wind.direction": ["deg", "Wind from"],
+  "wind.true.speed": ["kn", "True wind"],
   "ais.nearest.name": ["text", "Nearest boat sending AIS"],
   "ais.nearest.distance": ["m", "Distance to the nearest boat sending AIS"],
   "battery.house.voltage": ["V", "House battery volts"],

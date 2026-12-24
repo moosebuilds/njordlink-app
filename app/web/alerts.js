@@ -12,6 +12,9 @@ const above = (thing, name, label, limit) => ({
   thing, label, limit, unit: name, sense: "above", names: [name], wrong: (value, max) => value > max,
 });
 
+const NO_FAULTS = /^no (active )?faults$/i;
+const faults = (thing) => ({ thing, label: "warning", limit: 0, names: [`${thing}.faults`], wrong: (value) => !NO_FAULTS.test(value) });
+
 // `label` follows what the owner calls the thing: "House battery volts". `alone` is used by itself.
 export const ALERTS = {
   battery_volts: below("battery.house", "battery.house.voltage", "volts", 12),
@@ -25,6 +28,8 @@ export const ALERTS = {
   },
   port_engine: above("engine.port", "engine.port.coolant", "temperature", 95),
   starboard_engine: above("engine.starboard", "engine.starboard.coolant", "temperature", 95),
+  port_warning: faults("engine.port"),
+  starboard_warning: faults("engine.starboard"),
   depth: { ...below("depth", "depth", "Depth", 2), alone: true },
   anchor: { thing: "gps", label: "AnchorSafe", alone: true, limit: 0, names: ["position.latitude", "position.longitude"] },
 };
@@ -46,6 +51,7 @@ function look(id, alert, limit, rows, settings, before) {
     return { wrong: first.at - since > limit * 60, since, words: `Running for ${minutes} min` };
   }
   if (id === "high_water") return { wrong: first.value, words: first.value ? "High water" : "No high water" };
+  if (id.endsWith("_warning")) return { wrong: alert.wrong(first.value), words: String(first.value) };
   return { wrong: alert.wrong(first.value, limit), words: words(alert.names[0], first.value, settings.units) };
 }
 

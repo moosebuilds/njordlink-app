@@ -102,8 +102,9 @@ export default {
         `${degrees(here.latitude, "N", "S")}  ${degrees(here.longitude, "E", "W")}${latitude.old ? `, ${latitude.age}` : ""}`),
       metrics.length > 0 && h("div.figures.line", {}, metrics),
       h("div.pills", {},
-        h("button.pill", { type: "button", onclick: set }, anchor ? "Set the anchor here" : "AnchorSafe: set the anchor here"),
+        !latitude.old && h("button.pill", { type: "button", onclick: set }, anchor ? "Set the anchor here" : "AnchorSafe: set the anchor here"),
         anchor && h("button.pill", { type: "button", onclick: clear }, "Clear the circle")),
+      latitude.old && h("p.note", {}, "Her GPS isn't sending, so AnchorSafe can't be set."),
       anchor && h("p.note", {}, "The circle is drawn in this app. Drag its handle to size it."),
     ];
   },

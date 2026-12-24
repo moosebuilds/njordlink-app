@@ -4,7 +4,7 @@ This is the source for boat owners: the whole app, a pretend box to run it on un
 
 A NjordLINK+ is a box that reads a boat's NMEA 2000 network. The app looks at what the box sends and builds its own pages from it.
 
-**None of this has been run on a shop-bought box yet.** The app has read a pretend box and a test box through Viam, the way it would read yours.
+**The app has read one real NjordLINK+**, a demonstration box, through Viam on 24 December 2026. Nothing has been sent to a real one, and no figure has been compared with a boat's own displays. The rest has run on pretend boxes only.
 
 ## Do you have a real box yet?
 
@@ -76,7 +76,7 @@ To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows
 ## What to know first
 
 - The recipes only read. The app can also ask for a switch to go on or off, once the owner has turned that on. Nothing here steers, starts an engine, or works a windlass, thruster or gas valve.
-- What a NjordLINK+ bought today sends is **UNMEASURED**: nobody has recorded one for this project. The app reads the three forms seen so far. [app/REAL_BOX.md](app/REAL_BOX.md) has the detail.
+- What your NjordLINK+ sends may differ from the one real box the app has read. It reads the three forms seen so far. [app/REAL_BOX.md](app/REAL_BOX.md) has the detail.
 - The recipes read `pretend-boat/` only. In them, the one place that would change for a box is kept small and marked (`read` in `starter-screen/boat_reader.py`).
 - The app's alerts work only while it's open.
 - Whether you can get a key to your own box, or add a program to it, is a question for the maker. Ask before you buy a box for this.

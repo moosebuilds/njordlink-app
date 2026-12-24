@@ -40,6 +40,16 @@ function seconds(text) {
   return m ? Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0) : null;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "24 Dec 26 10:48 -0500" -> seconds since 1970, or null. A box that has no time sends year 1. */
+function stampOf(text) {
+  const m = /^(\d{2}) ([A-Z][a-z]{2}) (\d{2}) (\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})$/.exec(String(text ?? ""));
+  if (!m || Number(m[3]) < 20 || !MONTHS.includes(m[2])) return null;
+  const east = (m[6] === "-" ? -60 : 60) * (Number(m[7]) * 60 + Number(m[8]));
+  return Date.UTC(2000 + Number(m[3]), MONTHS.indexOf(m[2]), Number(m[1]), Number(m[4]), Number(m[5])) / 1000 - east;
+}
+
 /** An instance is a whole number from 0 to 252, or one of the names given for it. */
 function instance(value, names = {}) {
   const n = typeof value === "string" ? names[squash(value)] : value;
@@ -92,6 +102,16 @@ function engineRapid(r) {
   r.add(`${engine}.tilt`, r.fields.tilttrim, "%", -100, 100);
 }
 
+const NOT_FAULTS = new Set(["preheatindicator", "neutralstartprotect"]);
+
+/** The engine's own warning lights: a list with a name for each one that's lit and 0 for the rest. Null without a list. */
+function warnings(fields) {
+  const lists = [fields.discretestatus1, fields.discretestatus2].filter(Array.isArray);
+  if (!lists.length) return null;
+  const lit = lists.flat().filter((it) => typeof it === "string" && it && !NOT_FAULTS.has(squash(it)));
+  return lit.length ? lit.join(", ").slice(0, 200) : "No active faults";
+}
+
 function engineDynamic(r) {
   const f = r.fields;
   const n = instance(f.instance, ENGINE_BY_NAME);
@@ -107,6 +127,8 @@ function engineDynamic(r) {
   r.add(`${engine}.fuel_pressure`, r.kilopascals(f.fuelpressure), "kPa", 0, 10000);
   r.add(`${engine}.load`, f.engineload, "%", 0, 125);
   r.add(`${engine}.torque`, f.enginetorque, "%", 0, 125);
+  const faults = warnings(f);
+  if (faults) r.readings.push({ name: `${engine}.faults`, value: faults, unit: "text" });
 }
 
 function switches(r) {
@@ -242,21 +264,20 @@ export function isNamedMessage(key, value) {
 
 /**
  * Read one translated message. Never throws.
- * `stamped` says the message carries a real time (to the minute). A box that has none sends year 1.
+ * `stamp` is the real time it carries (to the minute), in seconds, or null.
  * `raw` changes whenever the message does.
  */
 export function readNamedMessage(key, message) {
   const pgn = Number(message.pgn);
-  const none = { pgn, readings: [], stamped: false, raw: "" };
+  const none = { pgn, readings: [], stamp: null, raw: "" };
   if (Number(NAMED_KEY_RE.exec(key)[1]) !== pgn) return { ...none, ok: false, reason: "pgnMismatch" };
   const read = READERS[pgn];
-  if (!read) return { ...none, ok: false, reason: "unknownPgn" };
+  if (!read) return { ...none, ok: false, reason: "unknownPgn", stamp: stampOf(message.timestamp) };
   const r = reader(message);
   read(r);
-  const year = /^\d{2} [A-Z][a-z]{2} (\d{2}) /.exec(String(message.timestamp ?? ""));
   return {
     ok: true, reason: null, pgn, readings: r.readings,
-    stamped: Boolean(year && Number(year[1]) >= 20),
+    stamp: stampOf(message.timestamp),
     raw: JSON.stringify(message),
   };
 }

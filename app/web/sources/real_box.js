@@ -303,11 +303,22 @@ export function createRealBoxSource(fetchReply, options = {}) {
       else frozenWinners.delete(r.name);
     }
 
+    // A box keeps the last of every message for days. Its newest one says what time it thinks it is, right or wrong,
+    // and how far the others are behind that is how old they are.
+    const translated = new Map();
+    let newest = null;
+    for (const [key, val] of entries) {
+      if (!isNamedMessage(key, val)) continue;
+      const res = readNamedMessage(key, val);
+      translated.set(key, res);
+      if (isFiniteNumber(res.stamp) && (newest === null || res.stamp > newest)) newest = res.stamp;
+    }
+
     for (const [key, val] of entries) {
       // A message comes as a binary frame, "<PGN hex>-<source hex>": "<base64>", or already translated.
       const isFrame = KEY_RE.test(key) && typeof val === "string";
-      if (isFrame || isNamedMessage(key, val)) {
-        const res = isFrame ? decodeFrame(key, val) : readNamedMessage(key, val);
+      if (isFrame || translated.has(key)) {
+        const res = isFrame ? decodeFrame(key, val) : translated.get(key);
         if (!res.ok) {
           counters.skipped += 1;
           if (res.reason && res.reason in counters) {
@@ -325,12 +336,16 @@ export function createRealBoxSource(fetchReply, options = {}) {
         }
         let at = resolveTimestamp(candidateAt, arrivedAt, timeWindowSec);
         let frozen = false;
+        const stamped = isFiniteNumber(res.stamp);
+        const behind = stamped ? newest - res.stamp : 0;
+        const past = behind >= STAMPED_STALE_SEC ? arrivedAt - behind : null;
 
         if (AIS_PGNS.has(res.pgn)) {
           const prev = lastFrameByKey.get(key);
           if (prev && prev.raw === raw) {
             at = prev.firstSeenAt;
           } else {
+            at = past ?? at;
             lastFrameByKey.set(key, { raw, firstSeenAt: at });
           }
           updateAisFromReadings(res.readings, at);
@@ -340,15 +355,19 @@ export function createRealBoxSource(fetchReply, options = {}) {
 
         // A message with a real time changes every minute while its sender is alive, so any kind can go stale.
         // Without one, only the kinds sent every second or so can be told from a figure that is just steady.
-        if (res.stamped || RAPID_PGNS.has(res.pgn)) {
+        if (stamped || RAPID_PGNS.has(res.pgn)) {
           const prev = lastFrameByKey.get(key);
           if (prev && prev.raw === raw) {
-            if (arrivedAt - prev.firstSeenAt > (res.stamped ? STAMPED_STALE_SEC : rapidStaleSec)) {
+            if (arrivedAt - prev.firstSeenAt > (stamped ? STAMPED_STALE_SEC : rapidStaleSec)) {
               at = prev.firstSeenAt;
               frozen = true;
             }
           } else {
-            lastFrameByKey.set(key, { raw, firstSeenAt: arrivedAt });
+            lastFrameByKey.set(key, { raw, firstSeenAt: past ?? arrivedAt });
+          }
+          if (past !== null) {
+            at = lastFrameByKey.get(key).firstSeenAt;
+            frozen = true;
           }
         }
 

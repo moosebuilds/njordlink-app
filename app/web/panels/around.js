@@ -31,7 +31,7 @@ export default {
   id: "around",
   tab: "boat",
   size: 4,
-  needs: [["depth"], ["water.temperature"], ["wind.speed"], ["wind.direction"], ["wind.angle"],
+  needs: [["depth"], ["water.temperature"], ["wind.speed"], ["wind.true.speed"], ["wind.direction"], ["wind.angle"],
     ["ais.nearest.distance"], ["ais.nearest.name"]],
   likes: ["wind.gust", "depth.reference"],
   title: () => "Around her",
@@ -42,9 +42,10 @@ export default {
       figures(app, [
         ["depth", { label: DEPTHS[read(app, "depth.reference")?.value] || "Depth", state: app.decided.depth?.state === "alert" ? "warn" : "" }],
         ["wind.speed", { label: wind }],
+        !read(app, "wind.speed") && ["wind.true.speed", { label: wind.replace("Wind", "True wind") }],
         ["wind.gust", { label: "Gusts" }],
         ["water.temperature", { label: "Water" }],
-      ], "tiles"),
+      ].filter(Boolean), "tiles"),
       windPicture(app),
       ais(app),
     ];

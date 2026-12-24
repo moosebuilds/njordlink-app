@@ -81,11 +81,13 @@ The four AIS messages (PGNs 129038, 129039, 129794, 129809) also track identical
 | Translated, spaced names | `"127508-8-3": {"Voltage": 13.14, ...}`, degrees, Celsius and bar | Viam's own boat reader: stored from a NjordLINK+ in November 2026, and sent by the version Viam gave out on 23 December 2026, fed made-up messages |
 | Translated, joined-up names | `"127508-8": {"voltage": 13.14, ...}`, radians, kelvin and pascals | a test box running a newer Signal K server, read by this app through Viam in December 2026 |
 
-**Which form a NjordLINK+ bought today sends is UNMEASURED.** The spaced one is likely, because it's what Viam's current reader sends. `web/sources/named_messages.js` reads the two translated ones. Pressures in the joined-up form are UNMEASURED.
+**A NjordLINK+ read through Viam on 24 December 2026 sent the spaced form**, 42 messages from 9 senders. It was a demonstration box and not on a boat, and no figure was compared with a display. Others may differ. `web/sources/named_messages.js` reads the two translated ones. Pressures in the joined-up form are UNMEASURED.
 
 Viam's reader keeps one message for each sender and number. If one device numbers its fuel, water and waste tanks all 0, only the last one arrives.
 
-A translated message carries a time to the minute, or year 1 if the box has none. With a real time, a message that hasn't changed for 2 minutes is marked old.
+A translated message carries a time to the minute, or year 1 if the box has none. **A box keeps the last of every message for days**, so a GPS that stopped yesterday is still in every reply. With a real time, a message is as old as it is behind the newest one in the same reply. The box's clock can be wrong without that mattering. One that's 2 minutes behind, or hasn't changed for 2 minutes, is marked old.
+
+An engine's own warning lights (`Discrete Status 1` and `2` in 127489) are read as `engine.<side>.faults`, and raise an alert.
 
 ## Already-decoded fields by name (UNMEASURED)
 

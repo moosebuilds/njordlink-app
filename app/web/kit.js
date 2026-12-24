@@ -14,7 +14,7 @@ export const KIT = [
     ["position.latitude", "position.longitude", "position.place", "speed", "heading", "course"]),
   one("depth", "Depth sounder", "A depth sounder.", ["depth", "depth.reference", "water.temperature"]),
   one("wind", "Wind instrument", "A wind instrument.",
-    ["wind.speed", "wind.gust", "wind.angle", "wind.direction"]),
+    ["wind.speed", "wind.gust", "wind.angle", "wind.direction", "wind.true.speed"]),
   one("ais", "AIS", "An AIS receiver or transponder.", ["ais.nearest.name", "ais.nearest.distance"]),
   {
     label: "Battery monitor",
