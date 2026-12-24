@@ -1,4 +1,7 @@
-"""The instruments, tanks and two batteries on the pretend NMEA 2000 network. Every figure is invented."""
+"""The instruments, tanks and two batteries on the pretend NMEA 2000 network. Every figure is invented.
+
+SHOWS in wires.py says which reading each message is, by its number and sender, so change the two together.
+"""
 import math
 import struct
 

@@ -1317,9 +1317,12 @@ def findings(replies, quiet=(), connectors=None):
     if batteries:
         nums = ", ".join(str(n) for n in sorted(batteries))
         ask = "" if 0 in batteries else "Which battery is the house battery? Found battery numbers: %s." % nums
-        found.append({"what": "batteries", "says": "Batteries: %s" % nums, "ask": ask})
+        found.append({"what": "batteries", "says": "Batteries: %d (%s %s)" % (len(batteries), "number" if len(batteries) == 1 else "numbers", nums), "ask": ask})
     if tanks:
-        found.append({"what": "tanks", "says": "Tanks: %s" % ", ".join("%s %d" % t for t in sorted(tanks)), "ask": ""})
+        # A tank's number only matters when there's another like it. "Fuel 0" would sound empty.
+        alike = {kind: [n for k, n in sorted(tanks) if k == kind] for kind, _ in sorted(tanks)}
+        each = [kind if len(ns) == 1 else "%s (%d, numbers %s)" % (kind, len(ns), ", ".join(map(str, ns))) for kind, ns in alike.items()]
+        found.append({"what": "tanks", "says": "Tanks: %s" % ", ".join(each), "ask": ""})
     if engines:
         found.append({"what": "engines", "says": "Engine: 1" if len(engines) == 1 else "Engines: %d" % len(engines), "ask": ""})
     for bank in sorted(banks):
