@@ -10,8 +10,8 @@ A NjordLINK+ is a box that reads a boat's NMEA 2000 network. The app looks at wh
 
 Either way, give this folder to your AI agent and say: **"Read AGENTS.md, then set me up."** It asks you that question first.
 
-- **No.** Say what's aboard, such as a Yanmar, a Victron or some smart plugs, and it builds a pretend NjordLINK+ on your computer with one of each. The box runs the real software and joins your real Viam account. Only the boat's wires and plugs are made up. When your real box arrives, the same programs move to it.
-- **Yes.** It points the same app at your box, through your Viam account.
+- **No.** It asks what's aboard: which figures your displays show, which engine, what your switches work. Then it builds a pretend NjordLINK+ on your computer with the same. The box runs the real software and joins your real Viam account. Only the boat's wires and plugs are made up. When your real box arrives, the same programs move to it.
+- **Yes.** It looks at what your box can see, through your Viam account, and tells you what's aboard. It asks what each switch works, and points the same app at your box.
 
 It does every step it can. You answer its questions, type your own passwords, and say yes to Docker's and Viam's terms.
 
