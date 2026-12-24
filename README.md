@@ -80,7 +80,7 @@ To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows
 - The recipes read `pretend-boat/` only. In them, the one place that would change for a box is kept small and marked (`read` in `starter-screen/boat_reader.py`).
 - The app's alerts work only while it's open.
 - Whether you can get a key to your own box, or add a program to it, is a question for the maker. Ask before you buy a box for this.
-- Run on Linux. Mac and Windows have not been tried.
+- Each recipe's own check has passed on Linux, a Mac and Windows 11. The box has been built on all three: [box/README.md](box/README.md) says how.
 - It is no substitute for keeping a lookout, or for the alarms already on your boat.
 
 ## Something wrong?

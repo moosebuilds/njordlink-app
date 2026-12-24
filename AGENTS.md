@@ -27,7 +27,7 @@ Tell them that no boat has all of these. Three things then report one house batt
 
 Run `docker version` and `docker compose version`. It's right when both print a version and the first has a `Server` part. With no `Server` part Docker is there but isn't running, so start it.
 
-If it's missing, install it yourself:
+If it's missing, **get the owner's yes to Docker's terms first**: https://www.docker.com/legal/docker-subscription-service-agreement. On Windows, `winget` accepts them for whoever runs it, and they never appear. Then install it yourself:
 
 | Computer | Command |
 |---|---|
@@ -37,7 +37,13 @@ If it's missing, install it yourself:
 
 If there's no `winget` or `brew`, use the installer on Docker's page for [Windows](https://docs.docker.com/desktop/setup/install/windows-install/) or a [Mac](https://docs.docker.com/desktop/setup/install/mac-install/). Docker Desktop on Windows also needs WSL 2, which `wsl --install` adds. On Linux, `sudo usermod -aG docker $USER` and signing in again saves typing `sudo` each time. It also gives that account full control of the computer, so ask first.
 
-**Owner:** their computer's password, Docker's terms, and any restart. Docker Desktop shows its terms the first time it opens and does nothing until they're accepted. Never accept them yourself.
+**Owner:** their computer's password, their yes to Docker's terms, and any restart. Never accept terms without that yes. Then open Docker Desktop. If it asks somebody to sign in, press "Skip": nothing here needs a Docker account.
+
+**On Windows,** use a terminal opened after the install. If a build says `docker-credential-desktop` isn't found, though it's there, the computer's `PATH` probably has a stray `"` before Docker's folder, and Docker loses everything after it. Put Docker's folder first, for that window only, and change nothing else:
+
+```
+$env:Path = "C:\Program Files\Docker\Docker\resources\bin;" + $env:Path
+```
 
 **On a Mac without Docker Desktop,** Colima does the same job. It's open source, and has no window and no terms to accept:
 
@@ -165,7 +171,7 @@ To try the example as it is, use `send mine/example-lamp`. The app shows "Practi
 
 **Switching starts off on a real boat.** On the pretend one a press moves nothing. On a real one it moves the real thing, perhaps with nobody aboard, and anybody holding the app can do it. So the owner turns it on themselves, in the app's Settings, and names each numbered switch. The app asks first at every press until they say otherwise. Numbered switches also need a part the box may not have: [app/REAL_BOX.md](app/REAL_BOX.md#switching).
 
-In Windows' own PowerShell, put a `\` before each `"` inside a JSON setting.
+In Windows' own PowerShell, version 5, put a `\` before each `"` inside a JSON setting. PowerShell 7 and Git Bash take it as written.
 
 ## The recipes
 
