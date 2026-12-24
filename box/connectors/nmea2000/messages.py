@@ -2,25 +2,7 @@
 import math
 import struct
 
-# What an owner can say their displays show, and the messages each one is. use() leaves out the rest.
-SHOWS = {
-    "position": [(129025, 11), (129026, 11)],
-    "heading": [(127250, 10)],
-    "depth": [(128267, 12)],
-    "wind": [(130306, 13)],
-    "battery": [(127508, 15), (127506, 15)],
-    "fuel": [(127505, 16)],
-    "water": [(127505, 17)],
-    "waste": [(127505, 18)],
-}
-shown = list(SHOWS)
-
 NONE16, NONE8 = 0xFFFF, 0xFF  # how NMEA 2000 says "not known"
-
-
-def use(names):
-    """Send only these from now on."""
-    shown[:] = names
 
 
 def turn(degrees):
@@ -36,12 +18,6 @@ def tank(kind, percent, tenths_of_a_litre):
 
 
 def messages(t, house_battery=True):
-    """Everything she sends at that moment, less what the owner's displays don't show."""
-    wanted = {one for name in shown for one in SHOWS[name]}
-    return [one for one in everything(t, house_battery) if one[:2] in wanted]
-
-
-def everything(t, house_battery=True):
     """`house_battery` is False when another connector reports that battery, so two devices don't claim it."""
     sway = math.sin(t / 7)
     yield 127250, 10, struct.pack("<BHhhB", 0, turn(90 + 3 * sway), 0x7FFF, 0x7FFF, 0xFD)            # heading, magnetic

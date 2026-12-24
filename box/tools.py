@@ -1041,7 +1041,7 @@ def has_wired_engine():
 def shown_here():
     """Which readings this box's instruments send: all of them, unless the owner said otherwise."""
     said = json.loads(PICKS.read_text(encoding="utf-8")).get("shows") if PICKS.is_file() else None
-    return said or list(wires.instruments().SHOWS)
+    return said or list(wires.SHOWS)
 
 
 def judge(reply, pretend, wired_engine=True, shows=None):
@@ -1556,7 +1556,7 @@ def main(argv=None):
             one.add_argument("--location", help="location, by name or id")
             one.add_argument("--with", dest="with_", metavar="ID,ID", help="the connectors to pretend. `connectors` lists them")
             one.add_argument("--shows", metavar="NAME,NAME",
-                             help="which readings the boat has: %s. Without it, all of them" % ", ".join(wires.instruments().SHOWS))
+                             help="which readings the boat has: %s. Without it, all of them" % ", ".join(wires.SHOWS))
             one.add_argument("--switches", metavar="NAME,NAME", help="what the pretend boat's switches work, when n2k-switching is picked")
         if name in ("use", "move", "undo-move"):
             one.add_argument("name", help="the machine's name or id")

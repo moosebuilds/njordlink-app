@@ -40,6 +40,17 @@ NEVER_SWITCH = re.compile(
     r"|\b(gas|lpg|propane)\b",
     re.I,
 )
+# What the owner can say their displays show, and which of the instruments' messages (number, sender) each one is.
+SHOWS = {
+    "position": [(129025, 11), (129026, 11)],
+    "heading": [(127250, 10)],
+    "depth": [(128267, 12)],
+    "wind": [(130306, 13)],
+    "battery": [(127508, 15), (127506, 15)],
+    "fuel": [(127505, 16)],
+    "water": [(127505, 17)],
+    "waste": [(127505, 18)],
+}
 # What real boxes have been seen to do, and a tidy pretend one doesn't. `tools trouble` turns each on and off while the
 # box runs.
 TROUBLES = {
@@ -88,25 +99,17 @@ def check_switches(names, connectors=None):
 
 def check_shows(names):
     """Check which of the instruments' readings the owner has, and return them as a list or raise ValueError."""
-    known = instruments().SHOWS
     if not isinstance(names, list) or not names:
-        raise ValueError("say at least one of: " + ", ".join(known))
-    wrong = [str(one) for one in names if one not in known]
+        raise ValueError("say at least one of: " + ", ".join(SHOWS))
+    wrong = [str(one) for one in names if one not in SHOWS]
     if wrong:
-        raise ValueError("the instruments have no %s. They have: %s" % (", ".join(wrong), ", ".join(known)))
-    return [one for one in known if one in names]
+        raise ValueError("the instruments have no %s. They have: %s" % (", ".join(wrong), ", ".join(SHOWS)))
+    return [one for one in SHOWS if one in names]
 
 
-def program(name):
-    """A connector's messages.py, read afresh."""
-    spec = importlib.util.spec_from_file_location("messages_of_" + name, CONNECTORS / name / "messages.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def instruments():
-    return program(ALWAYS)
+def only(messages, wanted):
+    """The same messages, less the ones the owner's displays don't show."""
+    return lambda t, **less: [one for one in messages(t, **less) if one[:2] in wanted]
 
 
 def picked():
@@ -135,12 +138,14 @@ def picked():
                 raise ValueError("no such plug as %r" % (plug,))
             if plug != "nmea2000":
                 continue  # it has a pretend plug of its own
-            module = program(name)
+            spec = importlib.util.spec_from_file_location("messages_of_" + name, CONNECTORS / name / "messages.py")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
             module.messages  # it has to have some
             if name == SWITCHING and own_switches:
                 module.use(own_switches)
             if name == ALWAYS and shows:
-                module.use(shows)
+                module.messages = only(module.messages, {one for each in shows for one in SHOWS[each]})
             found[name] = module
         except Exception as problem:
             stop("the connector %s doesn't work (%s: %s)." % (name, type(problem).__name__, problem))
