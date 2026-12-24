@@ -8,7 +8,8 @@ const PARTS = [["coolant", "Coolant"], ["oil_pressure", "Oil pressure"], ["oil_t
   ["alternator_voltage", "Alternator"], ["boost", "Boost"], ["intake", "Intake air"], ["tilt", "Trim"], ["hours", "Hours"]];
 const WARM = 60; // C
 
-function doing(revs, coolant) {
+/** What an engine is doing, in a word, or null if its revs have gone old. */
+export function doing(revs, coolant) {
   if (!revs || revs.old) return null;
   if (revs.raw < 1) return "Stopped";
   return coolant && !coolant.old && coolant.raw < WARM ? "Warming up" : "Running";
@@ -30,7 +31,7 @@ function engine(side) {
       return [
         h("div.figures.line", {}, figure(app, name("rpm"), { label: "Revs", big: true }),
           state && h("p.state", { class: `state ${state === "Stopped" ? "" : "good"}` }, state)),
-        figures(app, PARTS.map(([part, label]) => [name(part), { label, state: part === "coolant" ? hot : "" }])),
+        figures(app, PARTS.map(([part, label]) => [name(part), { label, state: part === "coolant" ? hot : "" }]), "tiles"),
         faults && h("p.note", {}, faults.old ? `Faults: ${faults.value}, ${faults.age}` : `Faults: ${faults.value}`),
       ];
     },

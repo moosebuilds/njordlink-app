@@ -4,10 +4,12 @@ import { ALERTS, decide, isUp } from "./alerts.js";
 import { firstQuestion, openAsk } from "./ask-screen.js";
 import { h, openSheet, patchChildren, toast } from "./draw.js";
 import { firstRun, waiting } from "./first-run.js";
+import { glance } from "./glance.js";
 import { nameOf, visible } from "./kit.js";
+import { keepMenuSide } from "./menu-side.js";
 import { drawMore } from "./more.js";
 import { makeShelf } from "./own/shelf.js";
-import { choose, TABS } from "./panels.js";
+import { choose, IN_BAR, TABS } from "./panels.js";
 import { take } from "./readings.js";
 import { openSettings as readSettings } from "./settings.js";
 import { openSettings } from "./settings-screen.js";
@@ -132,15 +134,24 @@ function pickBoat() {
 function drawHead(quiet) {
   const chip = find("#chip");
   const connecting = app.connecting();
-  chip.textContent = connecting ? "CONNECTING" : quiet ? "NOT ANSWERING" : `${source.pretend ? "PRETEND BOAT" : "LIVE"} · ${source.name || "Your box"}`;
+  const says = connecting ? "CONNECTING" : quiet ? "NOT ANSWERING" : source.pretend ? "PRETEND BOAT" : "LIVE";
+  chip.textContent = says;
   chip.className = quiet && !connecting ? "chip warn" : "chip";
-  find("#name").textContent = book.settings.ready ? app.boatName() : "NjordLINK";
+  chip.title = source.name || "Your box";
+  find("#name").textContent = !book.settings.ready ? "NjordLINK" : tab === "boat" ? app.boatName() : tab === "more" ? "More" : TABS[tab];
 }
 
+function go(id) {
+  tab = id;
+  render();
+  scrollTo(0, 0);
+}
+
+/** The bar, with More lit while one of its pages is up. */
 function drawTabs(tabs) {
-  const go = (id) => () => { tab = id; render(); scrollTo(0, 0); };
+  const lit = tabs.some(([id]) => id === tab) ? tab : "more";
   patchChildren(find("#tabs"), tabs.map(([id, label]) => h("button", {
-    type: "button", "data-id": id, "aria-current": tab === id ? "page" : null, onclick: go(id),
+    type: "button", "data-id": id, "aria-current": lit === id ? "page" : null, onclick: () => go(id),
   }, find(`#icons [data-icon=${id}]`).cloneNode(true), h("span", {}, label))));
 }
 
@@ -152,11 +163,17 @@ function drawColumns(panels, last) {
   const shortest = () => columns.reduce((a, b) => (b.height < a.height ? b : a));
   const columns = Array.from({ length: Math.min(fit, panels.length) }, () => ({ height: 0, cards: [] }));
   for (const panel of panels) {
+    if (panel.node) { // drawn already, and not a card
+      const column = shortest();
+      column.height += panel.size;
+      column.cards.push(panel.node);
+      continue;
+    }
     const title = panel.title(app);
     const column = shortest();
     column.height += panel.size;
     column.cards.push(h("section.card", { "data-id": panel.id, "aria-label": title },
-      h("header.card-head", {}, h("h2", {}, title)), panel.draw(app)));
+      h("header.card-head", {}, h("h2", {}, title)), panel.draw(app, panel.whole || panel.tab !== tab)));
   }
   if (last && columns.length) shortest().cards.push(last);
   return h("div.columns", { "data-id": "columns" }, columns.map(({ cards }) => h("div.column", {}, cards)));
@@ -167,12 +184,11 @@ function drawBanner(panels) {
   const up = isUp(app.decided);
   const alerts = panels.find((panel) => panel.id === "alerts");
   if (!up.length || !alerts || (tab === "alerts" && alerts.tab === "alerts")) return null;
-  const go = () => {
-    tab = alerts.tab;
-    render();
+  const show = () => {
+    go(alerts.tab);
     find(".card[data-id=alerts]").scrollIntoView();
   };
-  return h("button.banner", { type: "button", "data-id": "banner", onclick: go },
+  return h("button.banner", { type: "button", "data-id": "banner", onclick: show },
     h("b", {}, app.alertName(up[0])), h("span", {}, app.decided[up[0]].words), up.length > 1 && h("span", {}, `And ${up.length - 1} more`));
 }
 
@@ -181,11 +197,24 @@ function putShelf() {
   find("#shelf").append(shelf.box, addButton());
 }
 
+/** The panels of the page that's up. On the front page the tiles and Ask My Boat come after the first. */
+function onPage(panels) {
+  const here = panels.filter((panel) => panel.tab === tab || panel.also === tab);
+  if (tab !== "boat" || !here.length) return here;
+  const question = firstQuestion(app);
+  const between = [
+    glance(app, panels, go),
+    question && h("button.ask", { type: "button", "data-id": "ask", onclick: () => openAsk(app) }, h("b", {}, "Ask My Boat"), h("span", {}, question.text)),
+  ].filter(Boolean);
+  if (between.length) here.splice(1, 0, { size: 3, node: h("div.between", { "data-id": "between" }, between) });
+  return here;
+}
+
 function render() {
   const quiet = app.quiet();
   const page = find("#page");
-  drawHead(quiet);
   if (!book.settings.ready) {
+    drawHead(quiet);
     first ||= firstRun(app);
     patchChildren(page, [first()]);
     return;
@@ -194,23 +223,22 @@ function render() {
   app.readings = visible(app.seen, book.settings);
   app.decided = decide(app.seen, book.settings, app.decided, app.now());
   const panels = choose(app.seen, book.settings);
-  const tabs = Object.entries(TABS).filter(([id]) => id === "boat" || panels.some((panel) => panel.tab === id));
-  if (tab !== "more" && !tabs.some(([id]) => id === tab)) tab = "boat";
-  drawTabs([...tabs, ["more", "More"]]);
-  const question = tab === "boat" && firstQuestion(app);
+  const pages = Object.entries(TABS).filter(([id]) => id === "boat" || panels.some((panel) => panel.tab === id));
+  if (tab !== "more" && !pages.some(([id]) => id === tab)) tab = "boat";
+  drawHead(quiet);
+  drawTabs([...pages.slice(0, IN_BAR), ["more", "More"]]);
   // The button follows the owner's own panels; with none yet it fills the shortest column.
   const addsInColumn = tab === "boat" && panels.length > 0 && !book.panels.length;
-  patchChildren(find("#ask"), question ? [h("button.ask", { type: "button", "data-id": "ask", onclick: () => openAsk(app) },
-    h("b", {}, "Ask My Boat"), h("span", {}, question.text))] : []);
   patchChildren(page, [
     drawBanner(panels),
-    tab === "more" && drawMore(app),
+    tab === "more" && drawMore(app, pages.slice(IN_BAR), go),
     tab !== "more" && !panels.length && (heard ? h("p.note", { "data-id": "none" }, "Looking at your network.") : waiting(app)),
-    tab !== "more" && drawColumns(panels.filter((panel) => panel.tab === tab), addsInColumn && addButton()),
+    tab !== "more" && drawColumns(onPage(panels), addsInColumn && addButton()),
   ].filter(Boolean));
   find("#shelf").hidden = tab !== "boat" || addsInColumn;
 }
 
+keepMenuSide();
 find("#chip").onclick = pickBoat;
 source.start((arrived) => {
   heard = app.now();

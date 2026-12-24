@@ -37,10 +37,10 @@ export function figure(app, name, { label = labelOf(name), big = false, state = 
   }, parts);
 }
 
-/** A row of figures, or null if none of them is there. */
-export function figures(app, list) {
-  const drawn = list.map(([name, options]) => figure(app, name, options)).filter(Boolean);
-  return drawn.length ? h("div.figures", {}, drawn) : null;
+/** A row of figures, or null if none of them is there. An entry is [name, options], one already drawn, or nothing. */
+export function figures(app, list, kind = "") {
+  const drawn = list.map((entry) => (Array.isArray(entry) ? figure(app, ...entry) : entry)).filter(Boolean);
+  return drawn.length ? h("div", { class: `figures ${kind}`.trim() }, drawn) : null;
 }
 
 /** Is it on, by a reading that is still fresh? */

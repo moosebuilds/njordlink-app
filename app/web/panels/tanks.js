@@ -24,7 +24,8 @@ export default {
   likes: TANKS.map(([id]) => `${id}.capacity`),
   title: () => "Tanks",
   draw(app) {
-    return h("div.tanks", {}, TANKS.map(([id, kind]) => {
+    const many = TANKS.filter(([id]) => app.readings[`${id}.level`]).length;
+    return h("div", { class: many > 4 ? "tanks many" : "tanks" }, TANKS.map(([id, kind]) => {
       const level = read(app, `${id}.level`);
       const holds = read(app, `${id}.capacity`);
       return level && h("div.tank-box", { "data-id": id }, gauge(level.raw, level.old ? "old" : kind),

@@ -15,7 +15,7 @@ function lastRun(app) {
 
 export default {
   id: "supply",
-  tab: "boat",
+  tab: "power",
   size: 4,
   needs: [["shore.connected"], ["generator.running"]],
   likes: ["generator.ready", "generator.last_run.ended", "generator.last_run.minutes"],
@@ -31,7 +31,7 @@ export default {
       figures(app, [
         ["shore.connected", { label: app.thing("shore"), state: isOn(app, "shore.connected") ? "good" : "" }],
         ["generator.running", { label: app.thing("generator"), state: isOn(app, "generator.running") ? "good" : "" }],
-      ]),
+      ], "tiles"),
       (ready || last) && h("div.notes", {}, ready && h("p.good-note", {}, "Generator ready to start"), last),
     ];
   },

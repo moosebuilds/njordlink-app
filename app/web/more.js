@@ -27,9 +27,13 @@ function openLot() {
   ]);
 }
 
-export function drawMore(app) {
-  const row = (label, what, open) => h("li", {}, h("button.row", { type: "button", onclick: open }, h("b", {}, label), h("span", {}, what)));
+const ABOUT = { where: "Her place, and AnchorSafe", engine: "Revs, temperatures and hours", alerts: "What's watched, and what's wrong", switches: "What's on" };
+
+/** `pages` are the ones with no room in the bar: [[id, label]]. */
+export function drawMore(app, pages, go) {
+  const row = (label, what, open, id) => h("li", {}, h("button.row", { type: "button", "data-go": id, onclick: open }, h("b", {}, label), h("span", {}, what)));
   return h("ul.rows", { "data-id": "more" },
+    pages.map(([id, label]) => row(label, ABOUT[id], () => go(id), id)),
     row("Ask My Boat", "Questions she can answer from what she sends", () => openAsk(app)),
     row("Settings", "What this app shows, names, alerts and units", () => openSettings(app)),
     row("Add my own panel", "Written by any chat assistant, pasted in here", () => app.addPanel()),

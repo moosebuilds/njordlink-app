@@ -6,6 +6,7 @@ import { clock, inUnits, labelOf, specOf, words } from "./readings.js";
 
 const WIDTH = 300;
 const HEIGHT = 100;
+const SHORTEST = 600; // seconds of it before there's a line worth drawing
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const when = (at, hours) => (hours > 24 ? `${DAYS[new Date(at * 1000).getDay()]} ${clock(at)}` : clock(at));
@@ -14,6 +15,7 @@ const when = (at, hours) => (hours > 24 ? `${DAYS[new Date(at * 1000).getDay()]}
 function scale(values, unit) {
   let low = Math.min(...values);
   let high = Math.max(...values);
+  if (low < 0 && low > -0.02 * high) low = 0; // a hair under nothing is nothing
   if (unit === "%") [low, high] = [Math.min(low, 0), Math.max(high, 100)];
   const room = Math.max(high - low, Math.abs(high) * 0.02, 0.1);
   const step = [1, 2, 2.5, 5, 10].map((n) => n * 10 ** Math.floor(Math.log10(room / 2)))
@@ -35,7 +37,7 @@ function curve(spots) {
 
 /** points: [{at, value}], oldest first. */
 export function chart(name, points, hours, now, units) {
-  if (points.length < 2) return h("p.note", {}, "Nothing stored for this yet. It fills in while the app is open.");
+  if (points.length < 2 || points.at(-1).at - points[0].at < SHORTEST) return h("p.note", {}, "Nothing stored for this yet. It fills in while the app is open.");
   const to = inUnits(specOf(name)[0], units);
   const convert = (value) => value * to.times + to.plus;
   const [low, middle, high] = scale(points.map((p) => convert(p.value)), specOf(name)[0]);

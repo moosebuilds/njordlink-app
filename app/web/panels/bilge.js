@@ -18,7 +18,7 @@ export default {
       figures(app, [
         ["bilge.pump.running", { label: "Pump", state: wrong("bilge_pump") }],
         ["bilge.high_water", { label: "High water", state: wrong("high_water") }],
-      ]),
+      ], "tiles"),
       last && h("p.note", {}, `The pump last ran ${ago(app.now() - last.raw)}.`),
     ];
   },

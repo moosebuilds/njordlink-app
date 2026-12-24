@@ -37,6 +37,18 @@ function row(app, name, quiet) {
     note && h("dd.note", { "aria-live": "polite" }, note));
 }
 
+const LIGHT = /light|lamp|\bleds?\b/i;
+
+/** Lights together, then the rest, each with how many are on. A handful needs no headings. */
+function groups(app, names, quiet) {
+  const lights = names.filter((name) => LIGHT.test(switchName(app, name)));
+  const rest = names.filter((name) => !lights.includes(name));
+  const list = (some) => h("dl.pairs.presses", {}, some.map((name) => row(app, name, quiet)));
+  if (names.length < 5 || !lights.length || !rest.length) return names.length ? [list(names)] : [];
+  return [["Lights", lights], ["On board", rest]].map(([label, some]) => h("section", { "data-id": label },
+    h("header.group", {}, h("h3", {}, label), h("span.note", {}, `${some.filter((name) => isOn(app, name)).length} of ${some.length} on`)), list(some)));
+}
+
 /** Why some of them can't be pressed, once for the panel. */
 function reasons(app, names, quiet) {
   if (!app.switches) return [];
@@ -54,7 +66,7 @@ function reasons(app, names, quiet) {
 
 export default {
   id: "switches",
-  tab: "boat",
+  tab: "switches",
   size: 5,
   needs: Object.keys(TABLE).filter(isSwitch).map((name) => [name]),
   starts: ["switch.", "power."],
@@ -65,7 +77,8 @@ export default {
     const alone = Object.keys(app.readings).filter((name) => isPower(name) && !names.some((one) => powerOf(one) === name)).sort();
     const quiet = app.quiet();
     return [
-      h("dl.pairs", {}, names.map((name) => row(app, name, quiet)), alone.map((name) => powerRow(app, name))),
+      ...groups(app, names, quiet),
+      alone.length > 0 && h("dl.pairs", {}, alone.map((name) => powerRow(app, name))),
       ...reasons(app, names.filter((name) => app.readings[name].value !== null), quiet),
     ];
   },

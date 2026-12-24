@@ -40,11 +40,11 @@ export default {
     const wind = from && !from.old ? `${app.thing("wind") === "Wind instrument" ? "Wind" : app.thing("wind")}, ${compass(from.raw)}` : "Wind";
     return [
       figures(app, [
-        ["depth", { label: DEPTHS[read(app, "depth.reference")?.value] || "Depth", big: true, state: app.decided.depth?.state === "alert" ? "warn" : "" }],
+        ["depth", { label: DEPTHS[read(app, "depth.reference")?.value] || "Depth", state: app.decided.depth?.state === "alert" ? "warn" : "" }],
         ["wind.speed", { label: wind }],
         ["wind.gust", { label: "Gusts" }],
         ["water.temperature", { label: "Water" }],
-      ]),
+      ], "tiles"),
       windPicture(app),
       ais(app),
     ];

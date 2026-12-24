@@ -7,7 +7,7 @@ const pick = (app) => ["battery.house.charge", "battery.house.voltage"].find((na
 
 export default {
   id: "battery-day",
-  tab: "boat",
+  tab: "power",
   size: 6,
   needs: [["battery.house.charge"], ["battery.house.voltage"]],
   likes: [],
