@@ -49,7 +49,7 @@ It's right when it ends with no error. An old build answers without the newer co
 
 ### 3. The Viam account
 
-Ask: **"Have you got a Viam account? If not, may I open one for you?"** Give them the address of Viam's terms and ask for a yes to those too. If they have an account, go to step 4.
+Ask: **"Have you got a Viam account? If not, may I open one for you?"** Give them Viam's terms, https://www.viam.com/terms, and ask for a yes to those too. If they have an account, go to step 4.
 
 - **With both yeses, and a browser you can use:** open https://app.viam.com and fill in the form with the owner's own name and email. The owner types the password. If they'd rather you made one, put it straight into their password manager and never print it. **Owner:** press the link in Viam's email.
 - **With no browser:** give them https://app.viam.com and wait until they say it's done.
