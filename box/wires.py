@@ -32,6 +32,17 @@ CONNECTORS = Path(__file__).resolve().parent / "connectors"
 PLUGS = ("nmea2000", "usb-can", "usb-serial", "network")
 ALWAYS, MASTERVOLT = "nmea2000", "mastervolt-nmea2000"
 NO_PICKS = ["engine-nmea2000"]  # the boat as she was before there were picks
+# What real boxes have been seen to do, and a tidy pretend one doesn't. `tools trouble` turns each on and off while the
+# box runs.
+TROUBLES = {
+    "gps-stops": "the GPS stops sending, and the box goes on handing out its last figures",
+    "engine-alarm": "the engine reports Low Coolant Level. Needs the pick engine-nmea2000",
+    "true-wind": "the wind comes as true wind only, with none measured on the boat",
+    "chip-refuses": "the gateway chip turns down every message the box sends, so no numbered switch moves",
+    "chip-quiet": "the gateway chip stops talking altogether",
+    "batteries-swapped": "the house battery is number 1 and the start battery number 0, as on some boats",
+}
+GPS = (129025, 129026, 129029)
 SENT = re.compile(rb"!PDGY,(\d+),\d+,([A-Za-z0-9+/=]+)")  # how the box hands the chip a message for the wires
 
 
@@ -88,6 +99,29 @@ def messages(t, sources=None):
     return sorted(sent, key=lambda message: message[1])
 
 
+def troubles(before=frozenset()):
+    """The troubles that are switched on. A list that can't be read, as when it's being written, leaves them as they were."""
+    try:
+        return frozenset(json.loads(PICKS.read_text(encoding="utf-8")).get("troubles", ())) & TROUBLES.keys()
+    except (OSError, ValueError, TypeError, AttributeError):
+        return before
+
+
+def troubled(sent, on):
+    """The messages as they'd arrive with those troubles."""
+    for number, sender, body in sent:
+        if "gps-stops" in on and number in GPS:
+            continue
+        if "engine-alarm" in on and number == 127489:  # the seventh of its warning lights
+            body = body[:20] + struct.pack("<H", struct.unpack_from("<H", body, 20)[0] | 1 << 6) + body[22:]
+        if "true-wind" in on and number == 130306:
+            body = body[:5] + bytes([body[5] & 0xF8]) + body[6:]
+        if "batteries-swapped" in on and number in (127506, 127508):
+            at = 1 if number == 127506 else 0
+            body = body[:at] + bytes([{0: 1, 1: 0}.get(body[at], body[at])]) + body[at + 1:]
+        yield number, sender, body
+
+
 def heard(line, sources):
     """The answers to one message the box sent, in the same form as messages(). A line that can't be read has none."""
     try:
@@ -123,25 +157,34 @@ def main():
     def unread():
         return struct.unpack("i", fcntl.ioctl(port, termios.FIONREAD, b"\0" * 4))[0]
 
-    began, due, held = time.time(), 0.0, b""
+    began, due, held, on = time.time(), 0.0, b"", frozenset()
     while True:
         if select.select([chip], [], [], 0.1)[0]:
             held += os.read(chip, 4096)
             *lines, held = re.split(rb"[\r\n]+", held)
             for line in lines:
+                if "chip-quiet" in on:
+                    continue
                 if line.startswith(b"$PDGY,"):  # the reader sets the chip up, and the chip says yes
                     say("$PDGY,ACK," + line.decode("ascii", "replace")[6:])
+                elif line.startswith(b"!PDGY,") and "chip-refuses" in on:
+                    say("$PDGY,NAK")
                 elif line.startswith(b"!PDGY,"):
                     answers = heard(line, sources)
                     if not unread():
-                        put(answers)
+                        put(troubled(answers, on))
         if time.time() < due:
             continue
         due, t = time.time() + 1, time.time() - began
+        was, on = on, troubles(on)
+        if on != was:
+            print("wires: trouble switched on:", ", ".join(sorted(on)) or "none", flush=True)
+        if "chip-quiet" in on:
+            continue
         if unread():  # nobody is listening yet. A wire doesn't save things up, and a full port would stop this program
             continue
         say("$PDGY,000000,4,0,7,%d,1,0" % t)  # the chip's own heartbeat
-        put(messages(t, sources))
+        put(troubled(messages(t, sources), on))
 
 
 if __name__ == "__main__":

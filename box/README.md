@@ -84,6 +84,27 @@ Open a terminal in this folder.
 
 You can also see the box on Viam's own site, at the address step 3 prints.
 
+## Make it misbehave
+
+A pretend boat is tidier than a real one. These are troubles real boxes have had. Turn some on while the box runs, and see what your screen does:
+
+```
+docker compose run --rm tools trouble
+docker compose run --rm tools trouble gps-stops,batteries-swapped
+docker compose run --rm tools trouble none
+```
+
+| Trouble | What the app should do |
+|---|---|
+| `gps-stops` | Grey the position and speed after 2 minutes, say how old they are, and refuse to set the anchor alarm |
+| `engine-alarm` | Raise a warning, Low Coolant Level. Needs the pick `engine-nmea2000` |
+| `true-wind` | Show the wind as true wind |
+| `chip-refuses` | Say a numbered switch gave no answer, and leave it as it was |
+| `chip-quiet` | Grey everything from the NMEA 2000 network after 2 minutes |
+| `batteries-swapped` | Show the start battery's figures as the house battery's. Nothing can detect this, so compare with the boat's own displays |
+
+`setup --with` turns them all off.
+
 ## If you have a box
 
 You need to be able to see it in your own Viam account. Whether the maker gives you that is a question for them, and nobody here has done it with a shop-bought box.
@@ -157,7 +178,7 @@ Then delete `pretend-njordlink` on Viam's site, if you made one.
 - Your keys stay in Docker's own store and never touch this folder. The app's key is in your browser too while it's open, as it is when Viam hosts the app, so use a browser that's yours.
 - The app remembers history only while its page is open.
 - Every battery shows, whatever its number. The low-battery alerts, the 24-hour panel and Ask My Boat use battery 0 only.
-- Tried on 23 December 2026 on Linux, with an Intel-type processor and with an Arm one like a newer Mac's. On 24 December every connector ran together on a pretend box, and each kind of switch was pressed from the app through Viam. Programs were moved to a second pretend box and taken off again. The app was published to Viam that day too, and opened there in Chrome with the pretend box's readings. **Docker Desktop on a Mac or Windows hasn't been tried**, nor has `move` or `send` to a real box.
+- Tried on 23 December 2026 on Linux, with an Intel-type processor and with an Arm one like a newer Mac's. On 24 December every connector ran together on a pretend box, and each kind of switch was pressed from the app through Viam. Programs were moved to a second pretend box and taken off again. The app was published to Viam that day too, and opened there in Chrome with the pretend box's readings. The same day it was built from this package on a Mac with an Apple processor, with Colima in place of Docker Desktop: signing in, the check, the app, a switch and each trouble above. **Docker Desktop hasn't been tried, on a Mac or on Windows**, nor has `move` or `send` to a real box.
 - If port 8012 is taken, set `APP_PORT` to another number before you start the app.
 
 `viam-app/vendor/viam-sdk.js` is Viam's own browser library, version 0.81.1, unchanged. Its licence is beside it.

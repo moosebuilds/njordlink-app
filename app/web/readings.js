@@ -165,7 +165,9 @@ export function take(store, arrived, now) {
   for (const [given, row] of Object.entries(arrived || {})) {
     const name = oneName(given);
     const reading = clean(name, row, now);
-    if (reading && !(store[name] && store[name].at > reading.at)) store[name] = reading;
+    const had = store[name];
+    // An older time for the same figure is the box finding out that its sender stopped a while ago, so it's believed.
+    if (reading && !(had && had.at > reading.at && had.value !== reading.value)) store[name] = reading;
   }
   return store;
 }

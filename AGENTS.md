@@ -39,6 +39,17 @@ If there's no `winget` or `brew`, use the installer on Docker's page for [Window
 
 **Owner:** their computer's password, Docker's terms, and any restart. Docker Desktop shows its terms the first time it opens and does nothing until they're accepted. Never accept them yourself.
 
+**On a Mac without Docker Desktop,** Colima does the same job. It's open source, and has no window and no terms to accept:
+
+```
+brew install colima docker docker-compose
+mkdir -p ~/.docker/cli-plugins
+ln -sfn "$(brew --prefix)/opt/docker-compose/bin/docker-compose" ~/.docker/cli-plugins/docker-compose
+colima start --cpu 4 --memory 4
+```
+
+Without the link, `docker compose` says "unknown command". A warning that buildx is missing does no harm. Colima doesn't start with the Mac: after a restart, run `colima start`.
+
 Then build, here and after every update to this folder:
 
 ```
@@ -132,6 +143,8 @@ Anything the box can reach by USB or on the boat's network can go on the app's s
 5. **Send it again to update it.** The program is private to the owner's organisation. Never put a password or key in one: `send` refuses the keys it knows, and can't know the others.
 
 To try the example as it is, use `send mine/example-lamp`. The app shows "Practice lamp", and you can press it. There's no lamp, so keep it off a real box.
+
+**Then try it with trouble.** `docker compose run --rm tools trouble` lists what real boxes have been seen to do, such as a GPS that stops while the box goes on handing out its last figures. Turn them on one at a time, look at the screen, and finish with `trouble none`. A screen that shows an old figure as a live one isn't ready for a boat.
 
 ## The day the real box arrives
 

@@ -87,7 +87,9 @@ Viam's reader keeps one message for each sender and number. If one device number
 
 A translated message carries a time to the minute, or year 1 if the box has none. **A box keeps the last of every message for days**, so a GPS that stopped yesterday is still in every reply. With a real time, a message is as old as it is behind the newest one in the same reply. The box's clock can be wrong without that mattering. One that's 2 minutes behind, or hasn't changed for 2 minutes, is marked old.
 
-An engine's own warning lights (`Discrete Status 1` and `2` in 127489) are read as `engine.<side>.faults`, and raise an alert.
+An engine's own warning lights (`Discrete Status 1` and `2` in 127489) are read as `engine.<side>.faults`, and raise an alert. Viam's reader leaves a list out when nothing in it is lit, and gives all 16 as lit when the engine says it doesn't know. The app reads the first as none, and leaves the second out.
+
+A box sends a message's fields in a different order each time, so the app compares them in one order. Without that, a box whose gateway chip had stopped went on showing its last figures as live.
 
 ## Already-decoded fields by name (UNMEASURED)
 

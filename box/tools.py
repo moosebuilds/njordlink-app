@@ -5,6 +5,7 @@
     login                      the same for a person at a terminal: it prints the address and waits
     connectors [--json]        list what a pretend box can be given, such as an engine
     setup [--with ID,ID]       make the pretend box in the owner's Viam account, with those connectors. Safe to run again
+    trouble [ID,ID | none]     list the troubles a pretend box can be given, turn those on, or turn them all off
     send FOLDER                put a program on the box the app reads, pretend or real. Send it again to update it
     move NAME [--port ID=PORT] put every program on the pretend box onto a real one, and point the app at it.
                                Without --owner-said-yes it only says what it would do
@@ -34,6 +35,7 @@ import urllib.parse
 from pathlib import Path
 
 import page
+import wires
 
 VIAM = "app.viam.com"
 APP_KEY, BOX_KEY = Path("/app-key/app.json"), Path("/box-keys/viam.json")
@@ -119,6 +121,27 @@ def listed(found):
 def connectors(args):
     found = every_connector()
     print(json.dumps(list(found.values()), indent=2, ensure_ascii=False) if args.json else listed(found))
+
+
+def troubles_on():
+    return json.loads(PICKS.read_text(encoding="utf-8")).get("troubles", []) if PICKS.is_file() else []
+
+
+def trouble(args):
+    """Give the pretend box the troubles real ones have had. The box takes them up within a second or two, as it runs."""
+    if args.ids:
+        ids = [] if args.ids == "none" else list(dict.fromkeys(i.strip() for i in args.ids.split(",") if i.strip()))
+        wrong = [i for i in ids if i not in wires.TROUBLES]
+        if wrong:
+            raise Stop("There's no trouble called %s. There are: %s." % (", ".join(wrong), ", ".join(wires.TROUBLES)))
+        if not BOX_KEY.is_file():
+            raise Stop("There's no pretend box here yet. Run setup first.")
+        picks = json.loads(PICKS.read_text(encoding="utf-8")) if PICKS.is_file() else {"connectors": wires.NO_PICKS}
+        if "engine-alarm" in ids and ENGINE not in picks["connectors"]:
+            raise Stop("engine-alarm needs the pick %s. Run setup again with it." % ENGINE)
+        keep(PICKS, {**picks, "troubles": ids})
+    on = troubles_on()
+    print("\n".join("%-4s %s: %s." % ("ON" if one in on else "", one, words) for one, words in wires.TROUBLES.items()))
 
 
 def picked(wanted):
@@ -949,6 +972,8 @@ async def look(wait, must=()):
 
 async def check(args):
     result, words, _ = await look(args.wait)
+    if troubles_on() and the_key()["hostname"].startswith(PRETEND):
+        words += " The box has trouble switched on (%s), so a FAIL may only mean that." % ", ".join(troubles_on())
     print("%s: %s" % (result, words))
     return 0 if result == "PASS" else 1
 
@@ -1056,6 +1081,7 @@ def main(argv=None):
     todo.add_parser("login")
     todo.add_parser("signin").add_argument("--hold", action="store_true", help="wait for the owner's yes (compose.yaml does this)")
     todo.add_parser("connectors").add_argument("--json", action="store_true", help="everything, for an agent to read")
+    todo.add_parser("trouble").add_argument("ids", nargs="?", metavar="ID,ID", help="which to turn on, or none")
     for name in ("setup", "machines", "use", "forget", "move", "undo-move"):
         one = todo.add_parser(name)
         one.add_argument("--org", help="organisation, by name or id")
@@ -1088,8 +1114,8 @@ def main(argv=None):
             return subprocess.run(["viam", "login", "--no-browser"]).returncode
         if args.what in ("serve", "signin"):
             return globals()[args.what](args)
-        if args.what == "connectors":
-            return connectors(args) or 0
+        if args.what in ("connectors", "trouble"):
+            return globals()[args.what](args) or 0
         return asyncio.run(globals()[args.what.replace("-", "_")](args)) or 0
     except Stop as why:
         print(why, file=sys.stderr)

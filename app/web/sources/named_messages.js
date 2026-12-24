@@ -67,6 +67,7 @@ function reader(message) {
   return {
     fields,
     readings,
+    joined,
     degrees(value) {
       if (!isNumber(value)) return null;
       const deg = joined ? value * RAD_TO_DEG : value;
@@ -104,12 +105,18 @@ function engineRapid(r) {
 
 const NOT_FAULTS = new Set(["preheatindicator", "neutralstartprotect"]);
 
-/** The engine's own warning lights: a list with a name for each one that's lit and 0 for the rest. Null without a list. */
-function warnings(fields) {
-  const lists = [fields.discretestatus1, fields.discretestatus2].filter(Array.isArray);
-  if (!lists.length) return null;
-  const lit = lists.flat().filter((it) => typeof it === "string" && it && !NOT_FAULTS.has(squash(it)));
-  return lit.length ? lit.join(", ").slice(0, 200) : "No active faults";
+/**
+ * The engine's own warning lights, as two lists of 16: a name or a number for each one that's lit and 0 for the rest.
+ * Viam's reader was measured on 24 December 2026. It leaves a list out when nothing in it is lit, and shows all 16 lit when
+ * the engine says it doesn't know. Null when nothing's lit in what can be read and the rest isn't known.
+ */
+function warnings({ fields, joined }) {
+  const lists = [fields.discretestatus1, fields.discretestatus2];
+  const known = lists.filter((list) => Array.isArray(list) && !(list.length >= 16 && list.every(Boolean)));
+  const none = joined ? 0 : lists.filter((list) => list === undefined).length;
+  const lit = known.flat().filter((it) => typeof it === "string" && it && !NOT_FAULTS.has(squash(it)));
+  if (lit.length) return lit.join(", ").slice(0, 200);
+  return known.length && joined || known.length + none === lists.length ? "No active faults" : null;
 }
 
 function engineDynamic(r) {
@@ -127,7 +134,7 @@ function engineDynamic(r) {
   r.add(`${engine}.fuel_pressure`, r.kilopascals(f.fuelpressure), "kPa", 0, 10000);
   r.add(`${engine}.load`, f.engineload, "%", 0, 125);
   r.add(`${engine}.torque`, f.enginetorque, "%", 0, 125);
-  const faults = warnings(f);
+  const faults = warnings(r);
   if (faults) r.readings.push({ name: `${engine}.faults`, value: faults, unit: "text" });
 }
 
@@ -262,10 +269,14 @@ export function isNamedMessage(key, value) {
   return NAMED_KEY_RE.test(key) && value !== null && typeof value === "object" && !Array.isArray(value) && "pgn" in value;
 }
 
+/** The message as text, the same whatever order its fields came in. */
+const inOneOrder = (message) => JSON.stringify(message, (_, it) =>
+  it && typeof it === "object" && !Array.isArray(it) ? Object.fromEntries(Object.entries(it).sort(([a], [b]) => (a < b ? -1 : 1))) : it);
+
 /**
  * Read one translated message. Never throws.
  * `stamp` is the real time it carries (to the minute), in seconds, or null.
- * `raw` changes whenever the message does.
+ * `raw` changes whenever the message does, and not when a box sends the same fields in another order, as it does each time.
  */
 export function readNamedMessage(key, message) {
   const pgn = Number(message.pgn);
@@ -278,6 +289,6 @@ export function readNamedMessage(key, message) {
   return {
     ok: true, reason: null, pgn, readings: r.readings,
     stamp: stampOf(message.timestamp),
-    raw: JSON.stringify(message),
+    raw: inOneOrder(message),
   };
 }

@@ -24,5 +24,5 @@ urllib.request.urlretrieve('https://storage.googleapis.com/packages.viam.com/app
  && pip install --quiet --no-cache-dir --root-user-action=ignore viam-sdk==0.86.1
 ENV HOME=/owner-keys RUST_LOG=off PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /tools
-COPY tools.py page.py /tools/
+COPY tools.py page.py wires.py /tools/
 ENTRYPOINT ["python", "/tools/tools.py"]
