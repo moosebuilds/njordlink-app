@@ -166,8 +166,10 @@ To take it away, cancel the app's key first, then clear up:
 
 ```
 docker compose run --rm tools forget
-docker compose down --volumes
+docker compose --profile tools down --volumes
 ```
+
+Keep `--profile tools` in the second one. Without it, your sign-in to Viam can stay behind on the computer.
 
 Then delete `pretend-njordlink` on Viam's site, if you made one.
 
