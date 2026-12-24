@@ -157,7 +157,7 @@ Then delete `pretend-njordlink` on Viam's site, if you made one.
 - Your keys stay in Docker's own store and never touch this folder. The app's key is in your browser too while it's open, as it is when Viam hosts the app, so use a browser that's yours.
 - The app remembers history only while its page is open.
 - Every battery shows, whatever its number. The low-battery alerts, the 24-hour panel and Ask My Boat use battery 0 only.
-- Tried on 23 December 2026 on Linux, with an Intel-type processor and with an Arm one like a newer Mac's. On 24 December every connector ran together on a pretend box, and each kind of switch was pressed from the app through Viam. Programs were moved to a second pretend box and taken off again. **Docker Desktop on a Mac or Windows hasn't been tried**, nor has the `publish` step, nor `move` or `send` to a real box.
+- Tried on 23 December 2026 on Linux, with an Intel-type processor and with an Arm one like a newer Mac's. On 24 December every connector ran together on a pretend box, and each kind of switch was pressed from the app through Viam. Programs were moved to a second pretend box and taken off again. The app was published to Viam that day too, and opened there in Chrome with the pretend box's readings. **Docker Desktop on a Mac or Windows hasn't been tried**, nor has `move` or `send` to a real box.
 - If port 8012 is taken, set `APP_PORT` to another number before you start the app.
 
 `viam-app/vendor/viam-sdk.js` is Viam's own browser library, version 0.81.1, unchanged. Its licence is beside it.

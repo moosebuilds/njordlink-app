@@ -3,6 +3,7 @@
 //   address      the machine's address
 //   fetchReply() asks the box for its latest messages, and does nothing else
 //   ask(name, on)  asks for one switch to go on or off. It says the box took it, never that she did it
+//   signedOut      true when the page was opened without the box's key, so there's nothing to wait for
 //   canAsk(name)   false when the box has nothing to send that one with
 // ../../../box/viam-app/connect.js in the package is that page's half.
 
@@ -20,7 +21,7 @@ const PRETEND_NAMES = {
   "switch.0.8": "One that never answers",
 };
 
-export function viamBoat({ address, fetchReply, ask, canAsk }) {
+export function viamBoat({ address, fetchReply, ask, canAsk, signedOut }) {
   const box = createRealBoxSource(fetchReply);
   const machine = address.split(".")[0].replace(/-main$/, "");
   const pretend = machine.startsWith("pretend-"); // what the package calls the box it builds
@@ -28,6 +29,7 @@ export function viamBoat({ address, fetchReply, ask, canAsk }) {
     id: `viam-${address.replace(/[^a-z0-9]+/gi, "-")}`,
     name: pretend ? "Storm Petrel" : machine.slice(0, 40),
     pretend,
+    signedOut,
     switchNames: pretend ? PRETEND_NAMES : {},
     ask,
     canAsk,

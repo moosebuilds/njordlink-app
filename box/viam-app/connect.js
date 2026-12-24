@@ -6,6 +6,8 @@
   "use strict";
   const PREFERRED = "all-pgn"; // the sensor's name in the settings this package and Digital Yacht's 2025 ones use
   const GIVE_UP = 30000; // milliseconds for the link and an answer. The app says it's quiet long before this
+  const MISSED = 12000; // for one try at the link. The box drops a try after 10 s, so waiting longer only delays the next
+  const STUCK = 15000; // for a whole try, its sign-in and first look too. The next one gets twice as long, for a slow link
   const ONE_SENSOR = 6000; // for one sensor's answer. The app waits 10 s for them all, so a stuck one can't cost it the rest
   const LOOK_AGAIN = 60000; // between looks for a sensor that's new, or that has sent the app nothing yet
   const MESSAGE = /^(\d{5,6}-\d+(-\d+)?|[0-9a-f]{4,5}-[0-9a-f]{2})$/i; // how a sensor that sends NMEA 2000 messages names them
@@ -32,11 +34,12 @@
   if (!machine) {
     // At a box's address without its key: say it isn't answering. A pretend boat here could be taken for the real one.
     const asked = location.pathname.match(/\/machine\/([^/]+)/)?.[1];
-    if (asked) window.BOAT_VIA_VIAM = { address: asked, fetchReply: async () => { throw new Error("not signed in to this box"); } };
+    if (asked) window.BOAT_VIA_VIAM = { address: asked, signedOut: true, fetchReply: async () => { throw new Error("not signed in to this box"); } };
     return;
   }
 
   let link = null;
+  let stuck = 0; // tries in a row that came to nothing
   let latest = null; // the link the last reply came over, with the switches in it
 
   async function dial() {
@@ -44,12 +47,23 @@
       host: machine.hostname,
       credentials: machine.credentials,
       signalingAddress: "https://app.viam.com:443",
-      dialTimeoutMs: 20000,
+      dialTimeoutMs: MISSED,
       noReconnect: true,
     });
     const on = { robot, sensors: [], sender: null, looked: 0, switches: new Map() };
     await look(on);
     return on;
+  }
+
+  /** One try at the link, given up for everyone waiting on it at once. If it gets through after that, it's hung up. */
+  function join() {
+    const trying = dial();
+    const joined = within(trying, stuck ? 2 * STUCK : STUCK);
+    joined.then(() => { stuck = 0; }, () => {
+      stuck += 1;
+      trying.then(({ robot }) => robot.disconnect()).catch(() => {});
+    });
+    return joined;
   }
 
   /** See what sensors the box has now: a program may have been sent to it since. `useful` is one the app has had something from. */
@@ -165,7 +179,7 @@
   window.BOAT_VIA_VIAM = {
     address: machine.hostname,
     async fetchReply() {
-      const mine = link ||= dial();
+      const mine = link ||= join();
       try {
         return await within(mine.then(ask));
       } catch (error) {

@@ -3,7 +3,7 @@
 import { ALERTS, decide, isUp } from "./alerts.js";
 import { firstQuestion, openAsk } from "./ask-screen.js";
 import { h, openSheet, patchChildren, toast } from "./draw.js";
-import { firstRun } from "./first-run.js";
+import { firstRun, waiting } from "./first-run.js";
 import { nameOf, visible } from "./kit.js";
 import { drawMore } from "./more.js";
 import { makeShelf } from "./own/shelf.js";
@@ -18,6 +18,7 @@ import { viamBoat } from "./sources/viam.js";
 import { makeSwitches } from "./switching.js";
 
 const QUIET = 10; // seconds without an answer before the chip says so
+const CONNECTING = 40; // seconds the first answer may take: a link through Viam can miss twice and then join
 const REFRESH = 300; // seconds a stored history is used for
 const KEPT = 2000; // samples of each reading held since the page opened
 
@@ -48,6 +49,10 @@ const app = {
   get settings() { return book.settings; },
   now: () => Date.now() / 1000,
   quiet: () => app.now() - (heard || opened) > QUIET,
+  answered: () => heard > 0,
+  waited: () => app.now() - opened,
+  /** Nothing has come yet, and it's too soon to say it won't. */
+  connecting: () => !heard && !source.signedOut && app.waited() <= CONNECTING,
   thing: (id) => nameOf(id, book.settings, app.seen),
   boatName: () => book.settings.boatName || source.name || "My boat",
   alertName: (id) => (ALERTS[id].alone ? ALERTS[id].label : `${app.thing(ALERTS[id].thing)} ${ALERTS[id].label}`),
@@ -126,8 +131,9 @@ function pickBoat() {
 
 function drawHead(quiet) {
   const chip = find("#chip");
-  chip.textContent = quiet ? "NOT ANSWERING" : `${source.pretend ? "PRETEND BOAT" : "LIVE"} · ${source.name || "Your box"}`;
-  chip.className = quiet ? "chip warn" : "chip";
+  const connecting = app.connecting();
+  chip.textContent = connecting ? "CONNECTING" : quiet ? "NOT ANSWERING" : `${source.pretend ? "PRETEND BOAT" : "LIVE"} · ${source.name || "Your box"}`;
+  chip.className = quiet && !connecting ? "chip warn" : "chip";
   find("#name").textContent = book.settings.ready ? app.boatName() : "NjordLINK";
 }
 
@@ -199,7 +205,7 @@ function render() {
   patchChildren(page, [
     drawBanner(panels),
     tab === "more" && drawMore(app),
-    tab !== "more" && !panels.length && h("p.note", { "data-id": "none" }, quiet ? "Nothing has answered yet. Still looking." : "Looking at your network."),
+    tab !== "more" && !panels.length && (heard ? h("p.note", { "data-id": "none" }, "Looking at your network.") : waiting(app)),
     tab !== "more" && drawColumns(panels.filter((panel) => panel.tab === tab), addsInColumn && addButton()),
   ].filter(Boolean));
   find("#shelf").hidden = tab !== "boat" || addsInColumn;

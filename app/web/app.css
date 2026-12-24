@@ -202,6 +202,12 @@ button.quiet { background: none; color: var(--chosen-text); padding: 8px 6px; fl
 /* First look */
 .first { max-width: 460px; margin: 6vh auto 0; }
 .first h2 { font-size: 26px; font-weight: 500; }
+.waiting { display: flex; align-items: flex-start; gap: 16px; }
+.waiting h2 { line-height: 1.25; }
+.waiting .note { font-size: 16px; margin-top: 6px; }
+.turning { flex: none; width: 30px; height: 30px; margin-top: 2px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--good); animation: turning 1s linear infinite; }
+@keyframes turning { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .turning { animation: turning 8s steps(8) infinite; } }
 .found { margin: 20px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; min-height: 60px; }
 .found li { display: flex; align-items: center; gap: 10px; }
 .found li::before { content: "✓"; color: #04130a; background: var(--good); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; flex: none; }
