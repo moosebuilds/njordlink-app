@@ -42,5 +42,5 @@ export function drawMore(app, pages, go) {
     row("Settings", "What this app shows, names, alerts and units", () => openSettings(app)),
     row("Add my own panel", "Written by any chat assistant, pasted in here", () => app.addPanel()),
     row("Take the lot", "This whole app is open", openLot),
-    changeBoat && row(...(!window.BOAT_VIA_VIAM ? ["Open my own boat", "Sign in, if you have a box"] : ["Change boat", "Another boat, or a pretend one"]), changeBoat));
+    changeBoat && row(...(!app.joined ? ["Open my own boat", "Sign in, if you have a box"] : ["Change boat", "Another boat, or a pretend one"]), changeBoat));
 }

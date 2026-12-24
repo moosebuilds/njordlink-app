@@ -44,6 +44,7 @@ let forgetful = false;
 /** Everything a panel or a screen may use. */
 const app = {
   source,
+  joined: Boolean(joined), // a boat reached through Viam
   book,
   seen: {}, // every reading so far
   readings: {}, // the same without the things the owner hid
