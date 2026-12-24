@@ -7,6 +7,7 @@
 - [box/README.md](box/README.md): build the pretend box, or point the app at a real one, through Viam. It has the table of connectors: engines, Victron, Mastervolt, digital switching and Wi-Fi plugs.
 - [box/connectors/README.md](box/connectors/README.md): what's in a connector's folder.
 - [box/mine/README.md](box/mine/README.md): the owner's own programs, with a small worked example.
+- [iphone/README.md](iphone/README.md): the iPhone app, which opens the page an owner's agent made, or a standard one. Building it needs a Mac.
 
 ## Recipes
 

@@ -67,6 +67,7 @@ To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows
 |---|---|
 | `app/` | The whole app. It runs as it is, with nothing to build |
 | `box/` | The pretend box, a connector for each thing you can pick, a place for programs of your own, and what joins the app to a box through Viam |
+| `iphone/` | The iPhone app: one app that opens whichever boat you sign in to, or a pretend one. [iphone/README.md](iphone/README.md) says how to build it |
 | `recipes/` | The five recipes, each with a worked answer and a check |
 | `pretend-boat/` | A much simpler stand-in, for the recipes only. It has no Viam in it |
 | `starter-screen/` | The page of tiles the recipes add to |
