@@ -6,7 +6,7 @@ import { h, openSheet, patchChildren, toast } from "./draw.js";
 import { firstRun, waiting } from "./first-run.js";
 import { glance } from "./glance.js";
 import { nameOf, visible } from "./kit.js";
-import { keepMenuSide } from "./menu-side.js";
+import { keepMenuSide, phoneMenu } from "./menu-side.js";
 import { drawMore } from "./more.js";
 import { makeShelf } from "./own/shelf.js";
 import { choose, IN_BAR, TABS } from "./panels.js";
@@ -150,6 +150,7 @@ function go(id) {
 /** The bar, with More lit while one of its pages is up. */
 function drawTabs(tabs) {
   const lit = tabs.some(([id]) => id === tab) ? tab : "more";
+  if (phoneMenu(tabs, lit)) return;
   patchChildren(find("#tabs"), tabs.map(([id, label]) => h("button", {
     type: "button", "data-id": id, "aria-current": lit === id ? "page" : null, onclick: () => go(id),
   }, find(`#icons [data-icon=${id}]`).cloneNode(true), h("span", {}, label))));
@@ -239,6 +240,10 @@ function render() {
 }
 
 keepMenuSide();
+addEventListener("menu", (pressed) => { // from the iPhone app, whose menu can be pressed with a screen open
+  document.querySelectorAll("dialog[open]").forEach((open) => open.close());
+  go(pressed.detail);
+});
 find("#chip").onclick = pickBoat;
 source.start((arrived) => {
   heard = app.now();

@@ -29,6 +29,10 @@ function openLot() {
 
 const ABOUT = { where: "Her place, and AnchorSafe", engine: "Revs, temperatures and hours", alerts: "What's watched, and what's wrong", switches: "What's on" };
 
+/** In the iPhone app this goes back to its first screen. Null in a browser. */
+const inApp = window.webkit?.messageHandlers?.start;
+const changeBoat = inApp && (() => inApp.postMessage({ change: true }));
+
 /** `pages` are the ones with no room in the bar: [[id, label]]. */
 export function drawMore(app, pages, go) {
   const row = (label, what, open, id) => h("li", {}, h("button.row", { type: "button", "data-go": id, onclick: open }, h("b", {}, label), h("span", {}, what)));
@@ -37,5 +41,6 @@ export function drawMore(app, pages, go) {
     row("Ask My Boat", "Questions she can answer from what she sends", () => openAsk(app)),
     row("Settings", "What this app shows, names, alerts and units", () => openSettings(app)),
     row("Add my own panel", "Written by any chat assistant, pasted in here", () => app.addPanel()),
-    row("Take the lot", "This whole app is open", openLot));
+    row("Take the lot", "This whole app is open", openLot),
+    changeBoat && row(...(!window.BOAT_VIA_VIAM ? ["Open my own boat", "Sign in, if you have a box"] : ["Change boat", "Another boat, or a pretend one"]), changeBoat));
 }

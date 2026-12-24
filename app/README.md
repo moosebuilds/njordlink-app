@@ -54,7 +54,7 @@ All in `web/`:
 | `kit.js` | The kit a boat may have, and which readings mean it's there |
 | `panels.js` | The list of panels, and which to show |
 | `glance.js` | The tiles on the front page, each opening the page it speaks for |
-| `menu-side.js` | Which side the menu goes on: the foot of a tall phone, the right-hand side of a folding phone |
+| `menu-side.js` | Which side the menu goes on: the foot of a tall phone, the right-hand side of a folding phone, or the iPhone app's own menu |
 | `panels/` | One file for each panel |
 | `figure.js`, `chart.js`, `draw.js` | A figure, a chart, and the small tools they're drawn with |
 | `switching.js` | What may be switched, what's been asked, and what the boat said back |

@@ -30,7 +30,7 @@
     return null;
   }
 
-  const machine = signedIn();
+  const machine = window.BOAT_BOX || signedIn(); // BOAT_BOX is from a page that has its own way of signing in
   if (!machine) {
     // At a box's address without its key: say it isn't answering. A pretend boat here could be taken for the real one.
     const asked = location.pathname.match(/\/machine\/([^/]+)/)?.[1];

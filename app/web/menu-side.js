@@ -13,12 +13,27 @@ export function menuSide({ left, right, width, height, screenWide, screenHigh })
   return squat && width < 700 && height > width ? "side" : "";
 }
 
+/** The iPhone app draws the menu itself, in the phone's own glass. Null in a browser. */
+const phone = window.webkit?.messageHandlers?.menu;
+let told = "";
+
+/** Hands the menu to the iPhone app, which sends back a "menu" event for each press. False when there's no app to take it. */
+export function phoneMenu(tabs, lit) {
+  if (!phone) return false;
+  const now = JSON.stringify({ tabs: tabs.map(([id, label]) => ({ id, label })), lit });
+  if (now !== told) phone.postMessage(JSON.parse(now));
+  told = now;
+  return true;
+}
+
 /** Sets it now, and again whenever the phone is folded, opened or turned. */
 export function keepMenuSide() {
   const probe = document.createElement("div");
   probe.className = "insets";
   document.body.append(probe);
+  document.documentElement.classList.toggle("menu-phone", Boolean(phone));
   const set = () => {
+    if (phone) return;
     const clear = getComputedStyle(probe);
     const chosen = menuSide({
       left: parseFloat(clear.paddingLeft) || 0, right: parseFloat(clear.paddingRight) || 0,
