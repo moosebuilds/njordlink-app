@@ -42,7 +42,7 @@ Nothing else gets installed on your computer.
 | Digital switching on the NMEA 2000 network<br>`n2k-switching` | Whether each switch is on | Up to 28 switches in each bank | Nothing, if it's already on the NMEA 2000 network. | These messages went both ways through Viam's own reader on a pretend box on 24 December 2026. Not tried on real switching. |
 | Wi-Fi plugs and relays<br>`wifi-plugs` | Whether each plug is on, and its watts if it measures them | Each plug or relay | A Shelly plug or relay of the second generation or later, or any plug that runs Tasmota, joined to the same Wi-Fi as the box. | Runs on three pretend plugs. Not tried on a real Shelly or Tasmota. A plug that wants a password can't be used yet, because passwords aren't handled. |
 
-The first one is always there. If you pick the Victron GX for a real boat, leave out the other two Victrons, which read the same battery and panels by cable. `docker compose run --rm tools connectors --json` gives every detail.
+The first one is always there, with whichever of its readings you say you have. If you pick the Victron GX for a real boat, leave out the other two Victrons, which read the same battery and panels by cable. `docker compose run --rm tools connectors --json` gives every detail.
 
 ## If you haven't got a box
 
@@ -70,6 +70,12 @@ Open a terminal in this folder.
 
    ```
    docker compose run --rm tools setup --with n2k-switching --switches "Fridge, Cabin lights, Fresh water pump"
+   ```
+
+   Say which readings your own displays show, and the pretend boat leaves out the rest: `position`, `heading`, `depth`, `wind`, `battery`, `fuel`, `water` and `waste`. Without `--shows`, you get them all.
+
+   ```
+   docker compose run --rm tools setup --with engine-nmea2000 --shows "depth, battery, fuel, water"
    ```
 
    Without `--switches`, you get the usual eight. Steering, engines, generators, windlasses, thrusters and gas are refused, because those never go on an app.

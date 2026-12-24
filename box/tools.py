@@ -4,7 +4,7 @@
                                Start `docker compose up -d signin` first: that does the waiting
     login                      the same for a person at a terminal: it prints the address and waits
     connectors [--json]        list what a pretend box can be given, such as an engine
-    setup [--with ID,ID] [--switches NAME,NAME]
+    setup [--with ID,ID] [--switches NAME,NAME] [--shows NAME,NAME]
                                make the pretend box in the owner's Viam account, with those connectors. Safe to run again
     trouble [ID,ID | none]     list the troubles a pretend box can be given, turn those on, or turn them all off
     send FOLDER                put a program on the box the app reads, pretend or real. Send it again to update it
@@ -345,9 +345,21 @@ def parse_switches(raw, picks):
         raise Stop(words[0].upper() + words[1:] + ".")
 
 
+def parse_shows(raw, picks):
+    """Which readings the owner's own displays show, from --shows, or a Stop."""
+    if picks is None:
+        raise Stop("--shows needs --with. If there's nothing else aboard, that's --with nmea2000.")
+    try:
+        return wires.check_shows([part.strip().lower() for part in raw.split(",") if part.strip()])
+    except ValueError as problem:
+        words = str(problem)
+        raise Stop(words[0].upper() + words[1:] + ".")
+
+
 async def setup(args):
     picks = picked(args.with_) if args.with_ is not None else None
     switch_list = parse_switches(args.switches, picks) if args.switches is not None else None
+    shows = parse_shows(args.shows, picks) if args.shows is not None else None
     programs = [{**program(CONNECTORS / it["id"]), "as_new": True} for it in picks or () if it["component"]]
     door, viam = await account()
     try:
@@ -379,6 +391,8 @@ async def setup(args):
             saved = {"connectors": [it["id"] for it in picks]}
             if switch_list:
                 saved["switches"] = switch_list
+            if shows:
+                saved["shows"] = shows
             keep(PICKS, saved)
         elif PICKS.is_file():
             try:
@@ -1011,6 +1025,8 @@ EXPECTED = (  # what wires.py says, and how far out is still right
 )
 
 
+SHOWN_AS = {"128267": "depth", "127250": "heading", "127508": "battery"}  # what `setup --shows` calls them
+
 MESSAGE = re.compile(r"\d{5,6}-\d+|[0-9A-Fa-f]{4,5}-[0-9A-Fa-f]{2}$")  # how an NMEA 2000 message is named in a reply
 
 
@@ -1022,7 +1038,13 @@ def has_wired_engine():
     return not PICKS.is_file() or ENGINE in json.loads(PICKS.read_text(encoding="utf-8"))["connectors"]
 
 
-def judge(reply, pretend, wired_engine=True):
+def shown_here():
+    """Which readings this box's instruments send: all of them, unless the owner said otherwise."""
+    said = json.loads(PICKS.read_text(encoding="utf-8")).get("shows") if PICKS.is_file() else None
+    return said or list(wires.instruments().SHOWS)
+
+
+def judge(reply, pretend, wired_engine=True, shows=None):
     """(result, words) for one reply. Never says where she is."""
     kinds = {key.split("-")[0] for key in reply if MESSAGE.match(key)}
     if not kinds:
@@ -1031,14 +1053,15 @@ def judge(reply, pretend, wired_engine=True):
         return "UNCONFIRMED", "%d kinds of message came back. Compare the app with the boat's own displays." % len(kinds)
     wrong = []
     for number, field, right, room in EXPECTED:
-        if number == "127488" and not wired_engine:
+        if number == "127488" and not wired_engine or shows is not None and SHOWN_AS.get(number, number) not in (number, *shows):
             continue
         got = [m.get(field) for key, m in reply.items() if key.startswith(number + "-") and isinstance(m, dict)]
         if not any(isinstance(v, (int, float)) and abs(v - right) <= room for v in got):
             wrong.append("%s should be about %s and was %s" % (field, right, got[0] if got else "missing"))
     tanks = sum(key.startswith("127505-") for key in reply)
-    if tanks != 3:
-        wrong.append("there should be 3 tanks and there were %d" % tanks)
+    right = 3 if shows is None else len({"fuel", "water", "waste"} & set(shows))
+    if tanks != right:
+        wrong.append("there should be %d tanks and there were %d" % (right, tanks))
     if wrong:
         return "FAIL", "; ".join(wrong) + "."
     return "PASS", "%d messages came back through Viam, and the ones checked match the pretend wires." % len(reply)
@@ -1073,7 +1096,7 @@ async def ask_all(robot, pretend, must=()):
     except Exception:
         pass  # an older box can't say
     quiet |= {name for name in must if name not in names}
-    result, words = judge(messages, pretend, not pretend or has_wired_engine())
+    result, words = judge(messages, pretend, not pretend or has_wired_engine(), shown_here() if pretend else None)
     if others:
         words += " Other sensors, and how many readings each sent: %s." % ", ".join(others)
     if quiet:
@@ -1532,6 +1555,8 @@ def main(argv=None):
         if name == "setup":
             one.add_argument("--location", help="location, by name or id")
             one.add_argument("--with", dest="with_", metavar="ID,ID", help="the connectors to pretend. `connectors` lists them")
+            one.add_argument("--shows", metavar="NAME,NAME",
+                             help="which readings the boat has: %s. Without it, all of them" % ", ".join(wires.instruments().SHOWS))
             one.add_argument("--switches", metavar="NAME,NAME", help="what the pretend boat's switches work, when n2k-switching is picked")
         if name in ("use", "move", "undo-move"):
             one.add_argument("name", help="the machine's name or id")

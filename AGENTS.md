@@ -13,7 +13,7 @@ Ask exactly this, and wait: **"Do you have a real box yet?"**
 - **"No."** Say: "Fine, I'll build you a pretend one. It runs the same software as a real box, and only the boat's wires and plugs are made up."
 - **"Yes."** Do steps 2 to 4, then "If they have a real box". Don't build a pretend one.
 
-Then find out what's aboard. Read the `ask` line in each `box/connectors/*/connector.json`, and put them all in one short numbered list the owner can answer in one go. Each yes is a pick, and its `id` is what step 5 wants. The instruments are always there, so `nmea2000` needs no pick. A Victron GX covers the battery monitor and the solar charger, so never pick those with it for a real boat.
+Then find out what's aboard. Read the `ask` line in each `box/connectors/*/connector.json`, and put them all in one short numbered list the owner can answer in one go. Each yes is a pick, and its `id` is what step 5 wants. The one for `nmea2000` isn't a yes or no: the readings they name go in `--shows` at step 5, and the app leaves the others out. A Victron GX covers the battery monitor and the solar charger, so never pick those with it for a real boat.
 
 If they say yes to `n2k-switching` (and don't have a real box yet), ask: **"What do those switches work? The fridge, cabin lights, pumps?"** Tell them why: the pretend boat will have the same ones. Put their answers in `--switches` at step 5. If their fridge (or anything else they ask about) isn't on a switch, tell them the app can't switch it. Steering, engines, generators, windlasses, thrusters and gas never go on an app, so leave those out.
 
@@ -88,10 +88,10 @@ The second prints "Give the owner this address", with the address under it. **Ow
 
 ### 5. Build it and look
 
-Put their picks after `--with` (and `--switches "Fridge, Cabin lights, ..."` if they named switches for `n2k-switching`):
+Put their picks after `--with`, what their displays show after `--shows` (from `position, heading, depth, wind, battery, fuel, water, waste`), and `--switches "Fridge, Cabin lights, ..."` if they named switches for `n2k-switching`. If they see none of the readings, use `--shows position`, because a box with nothing on its wires can't be checked, and tell them. If nothing else is picked, it's `--with nmea2000`:
 
 ```
-docker compose run --rm tools setup --with engine-j1939,wifi-plugs
+docker compose run --rm tools setup --with engine-j1939,wifi-plugs --shows "depth, wind, battery, fuel"
 docker compose up -d --build --force-recreate box app
 docker compose run --rm tools check
 ```

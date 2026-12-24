@@ -1,7 +1,7 @@
 {
   "id": "nmea2000",
   "label": "NMEA 2000 instruments",
-  "ask": "Is there an NMEA 2000 network aboard, with things like GPS, depth and wind on it? The pretend boat always has one.",
+  "ask": "Which of these do you see on the boat's own displays: position, heading, depth, wind, battery charge, fuel, fresh water, waste water?",
   "buy": "Nothing to read it with, because the box has an NMEA 2000 plug. You may need a cable and a T-piece to reach your boat's network.",
   "plug": "nmea2000",
   "port": null,

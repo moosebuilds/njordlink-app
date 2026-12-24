@@ -4,8 +4,8 @@ A NjordLINK+ has a gateway chip inside it, an iKonvert, that turns the boat's NM
 serial port /dev/ttyAMA0. This plays that chip: it makes the port, answers as the chip does, and sends the messages
 a boat would. Everything from the port inwards is the real thing and can't tell.
 
-The messages come from the folders in connectors/ whose plug is `nmea2000`: the boat's instruments always, and
-whatever else the owner picked. One that acts on what the box sends, as digital switching does, also has
+The messages come from the folders in connectors/ whose plug is `nmea2000`: the boat's instruments always (or as
+many of their readings as the owner has), and whatever else the owner picked. One that acts on what the box sends, as digital switching does, also has
 heard(number, body). It's called for each message the box puts on the wires, and gives back any messages to answer
 with at once.
 
@@ -86,6 +86,29 @@ def check_switches(names, connectors=None):
     return list(names)
 
 
+def check_shows(names):
+    """Check which of the instruments' readings the owner has, and return them as a list or raise ValueError."""
+    known = instruments().SHOWS
+    if not isinstance(names, list) or not names:
+        raise ValueError("say at least one of: " + ", ".join(known))
+    wrong = [str(one) for one in names if one not in known]
+    if wrong:
+        raise ValueError("the instruments have no %s. They have: %s" % (", ".join(wrong), ", ".join(known)))
+    return [one for one in known if one in names]
+
+
+def program(name):
+    """A connector's messages.py, read afresh."""
+    spec = importlib.util.spec_from_file_location("messages_of_" + name, CONNECTORS / name / "messages.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def instruments():
+    return program(ALWAYS)
+
+
 def picked():
     """{id: its messages.py} for the instruments and each picked connector that is on the NMEA 2000 network."""
     try:
@@ -96,8 +119,9 @@ def picked():
         if not isinstance(ids, list) or not all(isinstance(one, str) for one in ids):
             raise TypeError("connectors should be a list of names")
         own_switches = check_switches(data["switches"], ids) if "switches" in data else None
+        shows = check_shows(data["shows"]) if "shows" in data else None
     except FileNotFoundError:
-        ids, own_switches = NO_PICKS, None
+        ids, own_switches, shows = NO_PICKS, None, None
     except (OSError, ValueError, KeyError, TypeError) as problem:
         stop("can't read the picks in %s (%s: %s). Run setup again." % (PICKS, type(problem).__name__, problem))
     known = sorted(path.parent.name for path in CONNECTORS.glob("*/connector.json"))
@@ -111,12 +135,12 @@ def picked():
                 raise ValueError("no such plug as %r" % (plug,))
             if plug != "nmea2000":
                 continue  # it has a pretend plug of its own
-            spec = importlib.util.spec_from_file_location("messages_of_" + name, CONNECTORS / name / "messages.py")
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
+            module = program(name)
             module.messages  # it has to have some
             if name == SWITCHING and own_switches:
                 module.use(own_switches)
+            if name == ALWAYS and shows:
+                module.use(shows)
             found[name] = module
         except Exception as problem:
             stop("the connector %s doesn't work (%s: %s)." % (name, type(problem).__name__, problem))
