@@ -11,9 +11,33 @@ import json, re, sys
 from pathlib import Path
 try:
     picks = Path("/box-keys/picks.json")
-    ids = json.loads(picks.read_text(encoding="utf-8"))["connectors"] if picks.exists() else []
+    data = json.loads(picks.read_text(encoding="utf-8")) if picks.exists() else {"connectors": []}
+    if not isinstance(data, dict):
+        raise ValueError("picks isn't a JSON object")
+    ids = data["connectors"]
     if not isinstance(ids, list):
         raise ValueError("connectors isn't a list")
+    if "switches" in data:
+        names = data["switches"]
+        if "n2k-switching" not in ids:
+            raise ValueError("switches needs n2k-switching")
+        if not isinstance(names, list) or not (1 <= len(names) <= 28):
+            raise ValueError("switches must be 1 to 28 names")
+        never = re.compile(
+            r"windlass|anchor winch|thruster|auto ?pilot|auto ?helm|steering|rudder|ignition|starter"
+            r"|\bengines?\b(?! (room|bay|space|hatch|compartment|box|light|fan|blower|cover)s?\b)"
+            r"|\b(generator|genset|gen ?start)\b(?! (room|bay|space|light|fan|blower)s?\b)"
+            r"|\b(gas|lpg|propane)\b", re.I)
+        seen = set()
+        for one in names:
+            if not isinstance(one, str) or not one.strip() or one != one.strip() or not one.isprintable() or len(one) > 40:
+                raise ValueError("%r isn't a valid switch name" % (one,))
+            key = " ".join(one.split()).casefold()
+            if key in seen:
+                raise ValueError("duplicate switch name %r" % (one,))
+            if never.search(one):
+                raise ValueError("%r can never go on an app" % (one,))
+            seen.add(key)
     for one in ids:
         if not re.fullmatch("[a-z0-9][a-z0-9_-]*", one):
             raise ValueError("%r isn't a connector" % one)

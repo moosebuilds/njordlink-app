@@ -15,6 +15,8 @@ Ask exactly this, and wait: **"Do you have a real box yet?"**
 
 Then find out what's aboard. Read the `ask` line in each `box/connectors/*/connector.json`, and put them all in one short numbered list the owner can answer in one go. Each yes is a pick, and its `id` is what step 5 wants. The instruments are always there, so `nmea2000` needs no pick. A Victron GX covers the battery monitor and the solar charger, so never pick those with it for a real boat.
 
+If they say yes to `n2k-switching` (and don't have a real box yet), ask: **"What do those switches work? The fridge, cabin lights, pumps?"** Tell them why: the pretend boat will have the same ones. Put their answers in `--switches` at step 5. If their fridge (or anything else they ask about) isn't on a switch, tell them the app can't switch it. Steering, engines, generators, windlasses, thrusters and gas never go on an app, so leave those out.
+
 If they say "just show me", pick the lot:
 
 ```
@@ -86,7 +88,7 @@ The second prints "Give the owner this address", with the address under it. **Ow
 
 ### 5. Build it and look
 
-Put their picks after `--with`:
+Put their picks after `--with` (and `--switches "Fridge, Cabin lights, ..."` if they named switches for `n2k-switching`):
 
 ```
 docker compose run --rm tools setup --with engine-j1939,wifi-plugs
@@ -100,7 +102,7 @@ docker compose run --rm tools check
 
 Give the owner **http://127.0.0.1:8012/**. It's right when the top of the page says PRETEND BOAT. Tell them that's what it is.
 
-If they picked something that switches, show them one thing to press under "What's on": "Cabin lights" for `n2k-switching`, "Dehumidifier" for `wifi-plugs`, or "Deck lights" for `victron-gx`. The control turns a few seconds later, once the pretend plug itself says it has.
+If they picked something that switches, show them one thing to press under "What's on": "Cabin lights" (or one of the switches they named) for `n2k-switching`, "Dehumidifier" for `wifi-plugs`, or "Deck lights" for `victron-gx`. The control turns a few seconds later, once the pretend plug itself says it has.
 
 ### If they have a real box
 
@@ -109,11 +111,12 @@ They have to be able to see it in their own Viam account. If they can't, that's 
 ```
 docker compose run --rm tools machines
 docker compose run --rm tools use "the name it has there"
+docker compose run --rm tools scan
 docker compose up -d --build app
 docker compose run --rm tools check
 ```
 
-`use` changes no setting on the box. `check` says **UNCONFIRMED**, which is right: only the owner can say whether the figures are true, by comparing the app with the boat's own displays.
+`use` and `scan` change no setting on the box. Run `scan` straight after `use`: read "Found aboard" back to the owner, then ask only what "Ask the owner" lists. Don't go through the whole list of connectors with them. `scan` has been tried on a pretend box only, never on a real one. `check` says **UNCONFIRMED**, which is right: only the owner can say whether the figures are true, by comparing the app with the boat's own displays.
 
 What comes in by another plug, such as a Yanmar's or a Victron's, needs its program on the box. For one on USB, find its port first:
 

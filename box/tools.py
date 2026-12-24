@@ -4,7 +4,8 @@
                                Start `docker compose up -d signin` first: that does the waiting
     login                      the same for a person at a terminal: it prints the address and waits
     connectors [--json]        list what a pretend box can be given, such as an engine
-    setup [--with ID,ID]       make the pretend box in the owner's Viam account, with those connectors. Safe to run again
+    setup [--with ID,ID] [--switches NAME,NAME]
+                               make the pretend box in the owner's Viam account, with those connectors. Safe to run again
     trouble [ID,ID | none]     list the troubles a pretend box can be given, turn those on, or turn them all off
     send FOLDER                put a program on the box the app reads, pretend or real. Send it again to update it
     plugs                      list the USB serial adapters on the box the app reads, to choose a port for `send` or `move`.
@@ -16,11 +17,14 @@
     use NAME                   use a machine that's already there, such as a real box. Changes no setting on it
     forget                     cancel the app's key and take it off this computer
     check                      read the box through Viam and say PASS, FAIL or UNCONFIRMED
+    scan [--wait SECONDS] [--json]
+                               read the box through Viam and say what's aboard, what it can't tell, and what to ask
     serve                      serve the app on this computer (compose.yaml does this)
     publish --namespace NAME   hand the app to Viam to host, so a phone can open it. This makes the app public
 """
 import argparse
 import asyncio
+import base64
 import datetime
 import http.server
 import json
@@ -28,6 +32,7 @@ import logging
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -325,8 +330,24 @@ async def point_the_app_at(viam, org, robot, part):
                   % (old, type(problem).__name__))
 
 
+def parse_switches(raw, picks):
+    """The owner's switch names from --switches, checked against the picks and rules, or a Stop."""
+    ids = [it["id"] for it in picks or ()]
+    if wires.SWITCHING not in ids:
+        raise Stop("--switches needs %s in --with." % wires.SWITCHING)
+    if not raw.strip():
+        raise Stop("Give 1 to 28 switch names, separated by commas.")
+    names = [part.strip() for part in raw.split(",")]
+    try:
+        return wires.check_switches(names, ids)
+    except ValueError as problem:
+        words = str(problem)
+        raise Stop(words[0].upper() + words[1:] + ".")
+
+
 async def setup(args):
     picks = picked(args.with_) if args.with_ is not None else None
+    switch_list = parse_switches(args.switches, picks) if args.switches is not None else None
     programs = [{**program(CONNECTORS / it["id"]), "as_new": True} for it in picks or () if it["component"]]
     door, viam = await account()
     try:
@@ -353,12 +374,25 @@ async def setup(args):
         await point_the_app_at(viam, org, robot, part)
         if programs or picks is not None and org.public_namespace:  # with no namespace, none was ever put on
             await put_on(viam, org, robot, programs, args.version, only=True)
+        changed_picks = picks is not None
         if picks is not None:  # last, so a box never has a pretend plug that nothing reads
-            keep(PICKS, {"connectors": [it["id"] for it in picks]})
+            saved = {"connectors": [it["id"] for it in picks]}
+            if switch_list:
+                saved["switches"] = switch_list
+            keep(PICKS, saved)
+        elif PICKS.is_file():
+            try:
+                existing = json.loads(PICKS.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                existing = None
+            if isinstance(existing, dict) and "switches" in existing:
+                existing.pop("switches")
+                keep(PICKS, existing)
+                changed_picks = True
         print("%s the pretend box: %s, in %s." % ("Found" if have else "Made", PRETEND, place.name))
         print("See it at https://%s/machine/%s" % (VIAM, robot.id))
         # A box that's already running reads its picks only when it starts.
-        print("Now run: docker compose up -d --build %sbox app" % ("" if picks is None else "--force-recreate "))
+        print("Now run: docker compose up -d --build %sbox app" % ("--force-recreate " if changed_picks else ""))
     finally:
         door.close()
 
@@ -1089,7 +1123,298 @@ async def check(args):
     return 0 if result == "PASS" else 1
 
 
+# ---------------------------------------------------------------- scanning a box
+
+
+SCAN_GAP = 3  # seconds between the two reads of a scan, so a slow talker has a second chance
+NAMED_KEY = re.compile(r"^(\d{5,6})-\d{1,3}(?:-(\d{1,3}))?$")
+FRAME_KEY = re.compile(r"^([0-9A-Fa-f]{1,6})-([0-9A-Fa-f]{1,2})$")
+FLUIDS = {0: "fuel", 1: "fresh water", 2: "grey water", 3: "livewell", 4: "oil", 5: "black water", 6: "gasoline"}
+FLUID_BY_NAME = {"fuel": 0, "water": 1, "graywater": 2, "greywater": 2, "livewell": 3, "oil": 4,
+                 "blackwater": 5, "fuelgasoline": 6, "gasoline": 6}
+ENGINE_BY_NAME = {"singleengineordualengineport": 0, "dualenginestarboard": 1}
+SWITCH_ASK = ("What does each switch work? The network only gives numbers. "
+              "Leave out steering, engines, generators, windlasses, thrusters and gas.")
+MISSING_PLUGS = (("engine", "engine-j1939"), ("battery", "victron-ve-direct"), ("switching", "wifi-plugs"))
+
+
+def _squash(text):
+    return re.sub(r"[^a-z0-9]", "", str(text).lower())
+
+
+def _scan_connectors():
+    if CONNECTORS.is_dir():
+        return every_connector()
+    here = Path(__file__).resolve().parent / "connectors"
+    return {p.parent.name: connector(p) for p in sorted(here.glob("*/connector.json"))} if here.is_dir() else {}
+
+
+def findings(replies, quiet=(), connectors=None):
+    """Turn one or more sensor-reply maps into [{"what", "says", "ask"}]. Never includes positions or boat names."""
+    passes = [replies] if isinstance(replies, dict) else list(replies)
+    gps = heading = depth = wind = temperature = False
+    ais, batteries, tanks, engines, banks = set(), set(), set(), set(), {}
+    unread, others = {}, {}  # unread: {(sensor, key): message number}, so two reads count one message once
+
+    def record_pgn(pgn, sensor_name, key, payload=None, fields=None, key_inst=None):
+        nonlocal gps, heading, depth, wind, temperature
+        if pgn in (129025, 129026, 129029):
+            gps = True
+        elif pgn == 127250:
+            heading = True
+        elif pgn == 128267:
+            depth = True
+        elif pgn == 130306:
+            wind = True
+        elif pgn in (130312, 130316):
+            temperature = True
+        elif pgn in (129038, 129039, 129794, 129809):
+            if payload is not None:
+                mmsi = struct.unpack_from("<I", payload, 1)[0] if len(payload) >= 5 else 0
+            else:
+                mmsi = fields.get("userid")
+            ais.add(mmsi if type(mmsi) is int and 1 <= mmsi <= 999999999 else key)
+        elif pgn == 127508:
+            if payload is not None:
+                n = payload[0] if len(payload) >= 1 and payload[0] < 0xFD else None
+            else:
+                n = _inst(fields.get("instance"), key_inst)
+            if n is not None:
+                batteries.add(n)
+        elif pgn == 127506:
+            if payload is not None:
+                n = payload[1] if len(payload) >= 3 and payload[1] < 0xFD and payload[2] == 0 else None
+            else:
+                n = _inst(fields.get("instance"), key_inst) if fields.get("dctype") in (None, "Battery", 0) else None
+            if n is not None:
+                batteries.add(n)
+        elif pgn == 127505:
+            if payload is not None:
+                n = payload[0] & 0x0F if len(payload) >= 1 else 0x0F
+                kind = FLUIDS.get((payload[0] >> 4) & 0x0F) if len(payload) >= 1 else None
+                n = n if n < 0x0F else None
+            else:
+                n = _inst(fields.get("instance"), key_inst)
+                raw_kind = fields.get("type")
+                kind = FLUIDS.get(raw_kind) if type(raw_kind) is int else FLUIDS.get(FLUID_BY_NAME.get(_squash(raw_kind or "")))
+            if n is not None and n <= 14 and kind:
+                tanks.add((kind, n))
+        elif pgn in (127488, 127489):
+            if payload is not None:
+                n = payload[0] if len(payload) >= 1 and payload[0] < 0xFD else None
+            else:
+                n = _inst(fields.get("instance"), key_inst, ENGINE_BY_NAME)
+            if n is not None:
+                engines.add(n)
+        elif pgn == 127501:
+            if payload is not None:
+                if len(payload) >= 2 and payload[0] < 0xFD:
+                    sw = banks.setdefault(payload[0], {})
+                    for i in range(1, min(len(payload), 8)):
+                        for slot in range(4):
+                            state = (payload[i] >> (slot * 2)) & 3
+                            if state in (0, 1):
+                                sw[(i - 1) * 4 + slot + 1] = state == 1
+            else:
+                bank = _inst(fields.get("instance"), key_inst)
+                if bank is not None:
+                    sw = banks.setdefault(bank, {})
+                    for n in range(1, 29):
+                        state = fields.get("indicator%d" % n)
+                        if state in ("On", "Off"):
+                            sw[n] = state == "On"
+        else:
+            unread[sensor_name, key] = pgn
+
+    def _inst(raw, fallback, names=None):
+        if type(raw) is int and 0 <= raw <= 252:
+            return raw
+        if isinstance(raw, str) and names:
+            found_n = names.get(_squash(raw))
+            if found_n is not None:
+                return found_n
+        return fallback if fallback is not None and 0 <= fallback <= 252 else None
+
+    for one_pass in passes:
+        if not isinstance(one_pass, dict):
+            continue
+        for sensor_name, reply in one_pass.items():
+            if not isinstance(reply, dict):
+                continue
+            for key, val in reply.items():
+                named = NAMED_KEY.fullmatch(key)
+                if isinstance(val, dict) and named:
+                    pgn = int(named.group(1))
+                    key_inst = int(named.group(2)) if named.group(2) is not None else None
+                    if "pgn" in val and val["pgn"] != pgn:
+                        unread[sensor_name, key] = pgn
+                        continue
+                    record_pgn(pgn, sensor_name, key, fields={_squash(k): v for k, v in val.items()}, key_inst=key_inst)
+                    continue
+                frame = FRAME_KEY.fullmatch(key)
+                if isinstance(val, str) and frame:
+                    key_pgn = int(frame.group(1), 16)
+                    try:
+                        raw = base64.b64decode(val, validate=True)
+                        if len(raw) < 32:
+                            raise ValueError("short")
+                        pgn = struct.unpack_from("<I", raw, 0)[0]
+                        plen = struct.unpack_from("<H", raw, 24)[0]
+                        if pgn != key_pgn or 32 + plen > len(raw):
+                            raise ValueError("mismatch")
+                    except Exception:
+                        unread[sensor_name, key] = key_pgn
+                        continue
+                    record_pgn(pgn, sensor_name, key, payload=raw[32:32 + plen])
+                    continue
+                if named or frame:
+                    unread[sensor_name, key] = int(named.group(1)) if named else int(frame.group(1), 16)
+                    continue
+                if key == "coordinate" and isinstance(val, dict):
+                    gps = True
+                elif key == "compass_heading" and isinstance(val, (int, float)) and not isinstance(val, bool):
+                    heading = True
+                elif isinstance(val, dict) and ("value" in val or "unit" in val):
+                    reading = re.sub(r"^(engine\.\w+\.boost)_pressure$", r"\1", key)
+                    others.setdefault(sensor_name, set()).add(reading)
+
+    found = []
+    if gps:
+        found.append({"what": "gps", "says": "GPS: yes", "ask": ""})
+    if heading:
+        found.append({"what": "heading", "says": "Heading: yes", "ask": ""})
+    if depth:
+        found.append({"what": "depth", "says": "Depth: yes", "ask": ""})
+    if wind:
+        found.append({"what": "wind", "says": "Wind: yes", "ask": ""})
+    if temperature:
+        found.append({"what": "temperature", "says": "Temperature: yes", "ask": ""})
+    if ais:
+        found.append({"what": "ais", "says": "AIS: %d %s" % (len(ais), "boat" if len(ais) == 1 else "boats"), "ask": ""})
+    if batteries:
+        nums = ", ".join(str(n) for n in sorted(batteries))
+        ask = "" if 0 in batteries else "Which battery is the house battery? Found battery numbers: %s." % nums
+        found.append({"what": "batteries", "says": "Batteries: %s" % nums, "ask": ask})
+    if tanks:
+        found.append({"what": "tanks", "says": "Tanks: %s" % ", ".join("%s %d" % t for t in sorted(tanks)), "ask": ""})
+    if engines:
+        found.append({"what": "engines", "says": "Engine: 1" if len(engines) == 1 else "Engines: %d" % len(engines), "ask": ""})
+    for bank in sorted(banks):
+        sw = banks[bank]
+        if not sw:
+            continue
+        on = sorted(n for n, is_on in sw.items() if is_on)
+        on_words = ("none are on" if not on else "1 is on (%d)" % on[0] if len(on) == 1
+                    else "%d are on (%s)" % (len(on), ", ".join(map(str, on))))
+        says = "Switch bank %d: %d %s, %s." % (bank, len(sw), "switch" if len(sw) == 1 else "switches", on_words)
+        ask = ("Bank %d: " % bank if len(banks) > 1 else "") + SWITCH_ASK
+        found.append({"what": "switch-bank-%d" % bank, "says": says, "ask": ask})
+    for name in sorted(others):
+        found.append({"what": "sensor:%s" % name, "says": "%s: %s" % (name, ", ".join(sorted(others[name]))), "ask": ""})
+    if unread:
+        nums = ", ".join(str(p) for p in sorted(set(unread.values())))
+        found.append({"what": "unread", "says": "Messages the app doesn't read: %d (%s)" % (len(unread), nums), "ask": ""})
+    if not found:
+        return []
+    for name in sorted(set(quiet)):
+        found.append({"what": "quiet-sensor", "says": "%s: not answering" % name, "ask": ""})
+
+    other_readings = {r for rs in others.values() for r in rs}
+    has = {
+        "engine": bool(engines) or any(r.startswith("engine.") for r in other_readings),
+        "battery": bool(batteries) or any(r.startswith("battery.") for r in other_readings),
+        "switching": any(banks.values()) or any(r.startswith("switch.") for r in other_readings),
+    }
+    shelf = _scan_connectors() if connectors is None else connectors
+    for kind, cid in MISSING_PLUGS:
+        if not has[kind] and cid in shelf:
+            found.append({"what": "missing-" + kind, "says": "", "ask": shelf[cid]["ask"]})
+    return found
+
+
+def format_scan(found):
+    lines = ["Found aboard:"] + ["  " + one["says"] for one in found if one.get("says")]
+    asks = [one["ask"] for one in found if one.get("ask")]
+    if asks:
+        lines += ["", "Ask the owner:"] + ["  " + one for one in asks]
+    lines += ["", "Switch on what you'd normally have on, then run this again."]
+    return "\n".join(lines)
+
+
+async def ask_scan(robot, pretend, must=()):
+    """Read every sensor twice, a few seconds apart, and return both passes plus any sensors that did not answer."""
+    from viam.components.sensor import Sensor
+
+    async def once():
+        names = sorted((n.name for n in robot.resource_names if n.type == "component" and n.subtype == "sensor"),
+                       key=lambda n: n != SENSOR)
+        replies = await asyncio.gather(*(Sensor.from_robot(robot, name).get_readings(timeout=15) for name in names),
+                                       return_exceptions=True)
+        got, bad = {}, set()
+        for name, reply in zip(names, replies):
+            if isinstance(reply, BaseException) or not isinstance(reply, dict):
+                bad.add(name)
+            else:
+                got[name] = reply
+        try:
+            for one in (await robot.get_machine_status()).resources:
+                if one.name.type == "component" and one.name.subtype == "sensor" and one.name.name not in names:
+                    bad.add(one.name.name)
+        except Exception:
+            pass
+        return got, bad
+
+    first, bad1 = await once()
+    if SCAN_GAP > 0:
+        await asyncio.sleep(SCAN_GAP)
+    second, bad2 = await once()
+    quiet = (bad1 | bad2) - {name for p in (first, second) for name, r in p.items() if r}
+    heard = any(r for p in (first, second) for r in p.values())
+    return ("OK" if heard else "FAIL"), ([first, second], quiet), quiet
+
+
+async def scan(args):
+    try:
+        key = the_key()
+    except Stop as why:
+        print(why, file=sys.stderr)
+        return 1
+    _, data, quiet = await look(args.wait, ask=ask_scan)
+    if quiet is None:
+        words = str(data)
+        for secret in secrets():
+            words = words.replace(secret, "<key>")
+        words = words.replace(key["hostname"], "<box>")
+        words = re.sub(r"\d+(\.\d+){3}(:\d+)?", "<address>", words)
+        print(words, file=sys.stderr)
+        return 1
+    passes, missing = data
+    found = findings(passes, quiet=missing)
+    if not found:
+        print("The box answers, but nothing on the boat's network has said anything yet. Is the network switched on?")
+        if missing:
+            print("Not answering: %s." % ", ".join(sorted(missing)))
+        return 1
+    print(json.dumps(found, indent=2, ensure_ascii=False) if args.json else format_scan(found))
+    return 0
+
+
 # ---------------------------------------------------------------- the app
+
+
+def own_switch_names(read_key=the_key):
+    """{"switch.1.1": name, ...} from the picks file, or {} when there are none or the box isn't the pretend one."""
+    try:
+        if not str(read_key().get("hostname", "")).startswith("pretend-"):
+            return {}
+        data = json.loads(PICKS.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not data.get("switches"):
+            return {}
+        if "connectors" in data and wires.SWITCHING not in data["connectors"]:
+            return {}
+        return {"switch.1.%d" % n: name for n, name in enumerate(wires.check_switches(data["switches"]), 1)}
+    except Exception:
+        return {}
 
 
 def handler(folder, read_key=the_key):
@@ -1116,6 +1441,14 @@ def handler(folder, read_key=the_key):
                     self.send_header("Content-Length", "0")
                     return self.end_headers()
             self.path = re.sub(r"^/machine/[^/]+/", "/", self.path)
+            if self.path.split("?")[0] == "/switch-names.json":
+                body = json.dumps(own_switch_names(read_key), ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             super().do_GET()
 
         def end_headers(self):
@@ -1199,6 +1532,7 @@ def main(argv=None):
         if name == "setup":
             one.add_argument("--location", help="location, by name or id")
             one.add_argument("--with", dest="with_", metavar="ID,ID", help="the connectors to pretend. `connectors` lists them")
+            one.add_argument("--switches", metavar="NAME,NAME", help="what the pretend boat's switches work, when n2k-switching is picked")
         if name in ("use", "move", "undo-move"):
             one.add_argument("name", help="the machine's name or id")
         if name in ("move", "undo-move"):
@@ -1209,6 +1543,9 @@ def main(argv=None):
             one.add_argument("--skip", action="append", default=[], metavar="ID", help="leave this program behind")
             one.add_argument("--wait", type=int, default=120, help="seconds to keep trying for an answer at the end")
     todo.add_parser("check").add_argument("--wait", type=int, default=120, help="seconds to keep trying while a box starts")
+    sc = todo.add_parser("scan")
+    sc.add_argument("--wait", type=int, default=120, help="seconds to keep trying while a box starts")
+    sc.add_argument("--json", action="store_true", help="everything, for an agent to read")
     usb = todo.add_parser("plugs")
     usb.add_argument("--owner-said-yes", action="store_true")
     usb.add_argument("--wait", type=int, default=300, help="seconds to keep trying while the box fetches the program")

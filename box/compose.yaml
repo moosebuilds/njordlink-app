@@ -16,7 +16,7 @@ services:
   app:                      # the app, on this computer only
     build: { context: ., target: tools }
     command: [ "serve" ]
-    volumes: [ "app-key:/app-key:ro", "../app/web:/app:ro", "./viam-app:/viam-app:ro" ]
+    volumes: [ "app-key:/app-key:ro", "box-keys:/box-keys:ro", "../app/web:/app:ro", "./viam-app:/viam-app:ro" ]
     environment: [ APP_PORT ]
     ports: [ "127.0.0.1:${APP_PORT:-8012}:8012" ]
     restart: unless-stopped

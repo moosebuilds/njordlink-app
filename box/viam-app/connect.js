@@ -15,6 +15,7 @@
   const BANK_SAYS = 127501; // NMEA 2000: a bank of up to 28 switches says how each one is
   const BANK_ORDER = 127502; // the order that changes it
   const ONE_ORDER = 8000; // for the box to take an order. The app says "No answer" at 10 s
+  const NAMES_WAIT = 2000; // for this computer's own switch names file; missing or slow means none
 
   /** Viam signs the owner in, then leaves the machine's address and key in a cookie named by the machine. */
   function signedIn() {
@@ -176,9 +177,27 @@
     if (reply?.[numbered ? "sent" : "asked"] !== true) throw new Error("the box didn't take it");
   }
 
+  const ownSwitchNames = Object.create(null);
+  const local = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+  const namesReady = local
+    ? within(fetch("/switch-names.json", { cache: "no-store" })
+      .then((reply) => (reply.ok ? reply.json() : null))
+      .then((it) => {
+        if (!it || typeof it !== "object" || Array.isArray(it)) return;
+        for (const [key, value] of Object.entries(it)) {
+          if (/^switch\.1\.([1-9]|1\d|2[0-8])$/.test(key) && typeof value === "string") {
+            const clean = value.trim();
+            if (clean && clean.length <= 40) ownSwitchNames[key] = clean;
+          }
+        }
+      }), NAMES_WAIT).catch(() => {})
+    : Promise.resolve();
+
   window.BOAT_VIA_VIAM = {
     address: machine.hostname,
+    switchNames: ownSwitchNames,
     async fetchReply() {
+      await namesReady;
       const mine = link ||= join();
       try {
         return await within(mine.then(ask));

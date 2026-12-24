@@ -66,6 +66,14 @@ Open a terminal in this folder.
    docker compose run --rm tools setup --with engine-j1939,wifi-plugs
    ```
 
+   If you picked `n2k-switching`, you can give the pretend boat your own switch names, separated by commas:
+
+   ```
+   docker compose run --rm tools setup --with n2k-switching --switches "Fridge, Cabin lights, Fresh water pump"
+   ```
+
+   Without `--switches`, you get the usual eight. Steering, engines, generators, windlasses, thrusters and gas are refused, because those never go on an app.
+
    Some of them are programs that Viam sends to the box, and those need a namespace. That's a short public name you choose once, in your organisation's settings on Viam's site. If you haven't got one, this stops and says so. To change your picks later, run it again: the new list replaces the old one.
 
 4. Start the box and the app.
@@ -115,8 +123,11 @@ You need to be able to see it in your own Viam account. Whether the maker gives 
    ```
    docker compose run --rm tools machines
    docker compose run --rm tools use "the name it has there"
+   docker compose run --rm tools scan
    docker compose up -d --build app
    ```
+
+   `scan` reads the box through Viam, changes no setting on it, and lists what's aboard, what the network can't tell and what to ask. It's been tried on a pretend box only.
 
 3. Run the check. It says UNCONFIRMED, because only you can say whether the figures are right. Compare the app with the boat's own displays while you're aboard.
 
@@ -167,6 +178,8 @@ docker compose run --rm tools publish --namespace yours
 
 It stops and tells you what that means before it does anything. Viam hosts an app only if its files are public, so anyone could download the app itself. Only people in your own Viam organisation can open it, and your key is never in it. You set your namespace once, in your organisation's settings on Viam's site.
 
+If you named your own switches for the pretend box with `--switches`, those names stay on this computer and aren't in what Viam hosts. On your phone the switches show by number, and you name them in Settings, as on a real boat.
+
 ## Stopping, and taking it away
 
 `docker compose stop` stops it all, and `docker compose start` brings it back.
@@ -185,7 +198,7 @@ Then delete `pretend-njordlink` on Viam's site, if you made one.
 ## What to know
 
 - The app reads, and can ask for one switch at a time to go on or off. On a real box that's off until the owner turns it on in the app's Settings. Its key could do more: Viam has no smaller kind, so this asks for the lesser of the two, for that one machine. Look after it.
-- On the pretend box, the last switch of `n2k-switching` never answers, on purpose. A pretend box made before there was switching gets the sending part the next time `setup` runs. A real one is never changed: [app/REAL_BOX.md](../app/REAL_BOX.md#switching) says what its owner adds.
+- On the pretend box, the last switch of `n2k-switching`'s usual eight never answers, on purpose; switches you name with `--switches` all obey. A pretend box made before there was switching gets the sending part the next time `setup` runs. A real one is never changed: [app/REAL_BOX.md](../app/REAL_BOX.md#switching) says what its owner adds.
 - Your keys stay in Docker's own store and never touch this folder. The app's key is in your browser too while it's open, as it is when Viam hosts the app, so use a browser that's yours.
 - The app remembers history only while its page is open.
 - Every battery shows, whatever its number. The low-battery alerts, the 24-hour panel and Ask My Boat use battery 0 only.

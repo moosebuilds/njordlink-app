@@ -30,8 +30,16 @@ PORT = "/dev/ttyAMA0"
 PICKS = Path("/box-keys/picks.json")
 CONNECTORS = Path(__file__).resolve().parent / "connectors"
 PLUGS = ("nmea2000", "usb-can", "usb-serial", "network")
-ALWAYS, MASTERVOLT = "nmea2000", "mastervolt-nmea2000"
+ALWAYS, MASTERVOLT, SWITCHING = "nmea2000", "mastervolt-nmea2000", "n2k-switching"
 NO_PICKS = ["engine-nmea2000"]  # the boat as she was before there were picks
+# The same rule as app/web/switching.js: these never go on an app, so a pretend boat never names one either.
+NEVER_SWITCH = re.compile(
+    r"windlass|anchor winch|thruster|auto ?pilot|auto ?helm|steering|rudder|ignition|starter"
+    r"|\bengines?\b(?! (room|bay|space|hatch|compartment|box|light|fan|blower|cover)s?\b)"
+    r"|\b(generator|genset|gen ?start)\b(?! (room|bay|space|light|fan|blower)s?\b)"
+    r"|\b(gas|lpg|propane)\b",
+    re.I,
+)
 # What real boxes have been seen to do, and a tidy pretend one doesn't. `tools trouble` turns each on and off while the
 # box runs.
 TROUBLES = {
@@ -51,14 +59,45 @@ def stop(words):
     raise SystemExit(2)
 
 
+def check_switches(names, connectors=None):
+    """Check the owner's switch names, and return them as a list or raise ValueError."""
+    if connectors is not None and SWITCHING not in connectors:
+        raise ValueError("--switches needs %s in --with" % SWITCHING)
+    if not isinstance(names, list) or not names:
+        raise ValueError("give 1 to 28 switch names")
+    if len(names) > 28:
+        raise ValueError("a bank holds at most 28 switches, and you gave %d" % len(names))
+    seen = set()
+    for one in names:
+        if not isinstance(one, str) or not one.strip():
+            raise ValueError("each switch name needs 1 to 40 characters (one was blank)")
+        if one != one.strip():
+            raise ValueError("switch name %r has spaces at the start or end" % (one,))
+        if not one.isprintable():
+            raise ValueError("switch name %r has characters that can't be printed" % (one,))
+        if len(one) > 40:
+            raise ValueError("each switch name needs 1 to 40 characters (%r is %d)" % (one, len(one)))
+        key = " ".join(one.split()).casefold()
+        if key in seen:
+            raise ValueError("no two switches can have the same name (%s is in there twice)" % one)
+        if NEVER_SWITCH.search(one):
+            raise ValueError("%s can't be a switch here: steering, engines, generators, windlasses, thrusters and gas never go on an app" % one)
+        seen.add(key)
+    return list(names)
+
+
 def picked():
     """{id: its messages.py} for the instruments and each picked connector that is on the NMEA 2000 network."""
     try:
-        ids = json.loads(PICKS.read_text(encoding="utf-8"))["connectors"]
+        data = json.loads(PICKS.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise TypeError("picks should be a JSON object")
+        ids = data["connectors"]
         if not isinstance(ids, list) or not all(isinstance(one, str) for one in ids):
             raise TypeError("connectors should be a list of names")
+        own_switches = check_switches(data["switches"], ids) if "switches" in data else None
     except FileNotFoundError:
-        ids = NO_PICKS
+        ids, own_switches = NO_PICKS, None
     except (OSError, ValueError, KeyError, TypeError) as problem:
         stop("can't read the picks in %s (%s: %s). Run setup again." % (PICKS, type(problem).__name__, problem))
     known = sorted(path.parent.name for path in CONNECTORS.glob("*/connector.json"))
@@ -76,6 +115,8 @@ def picked():
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             module.messages  # it has to have some
+            if name == SWITCHING and own_switches:
+                module.use(own_switches)
             found[name] = module
         except Exception as problem:
             stop("the connector %s doesn't work (%s: %s)." % (name, type(problem).__name__, problem))
