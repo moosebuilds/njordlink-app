@@ -115,7 +115,15 @@ docker compose run --rm tools check
 
 `use` changes no setting on the box. `check` says **UNCONFIRMED**, which is right: only the owner can say whether the figures are true, by comparing the app with the boat's own displays.
 
-What comes in by another plug, such as a Yanmar's or a Victron's, needs its program on the box. Do that as in "The day the real box arrives", but with `send`, one connector at a time:
+What comes in by another plug, such as a Yanmar's or a Victron's, needs its program on the box. For one on USB, find its port first:
+
+```
+docker compose run --rm tools plugs
+```
+
+It lists the USB serial adapters on the box the app reads, through Viam. It stops until you add `--owner-said-yes`, because it puts a small look-only program on the box and takes it off again. Give a port by its by-id name, which stays the same when plugs move. It's been tried on a pretend box only, never on a real one.
+
+Then put the program on. Do that as in "The day the real box arrives", but with `send`, one connector at a time:
 
 ```
 docker compose run --rm tools send connectors/engine-j1939 --attributes '{"channel": "/dev/ttyACM0"}'
@@ -126,7 +134,7 @@ It stops, and says what it would put on the box. Give the real port or address i
 ## Rules for all of it
 
 - **The check decides.** Never round FAIL or UNCONFIRMED up to a yes.
-- **Never change a real box without the owner's yes.** `send`, `move` and `undo-move` stop and say what they'd do until you add `--owner-said-yes`. Read that to the owner first.
+- **Never change a real box without the owner's yes.** `send`, `plugs`, `move` and `undo-move` stop and say what they'd do until you add `--owner-said-yes`. Read that to the owner first.
 - **Never open, print or copy a key.** They live in Docker's own store, and you don't need to see one. Never print where a real boat is.
 - **Ask before `publish`,** and read them what it says first. It makes the app's files public.
 - Say what hasn't been tried: no connector has met the real thing it's for. The rest is at the end of [box/README.md](box/README.md). If something breaks, show them, fix it in their copy, and say what you changed.
@@ -156,7 +164,7 @@ To try the example as it is, use `send mine/example-lamp`. The app shows "Practi
 
 1. **Buy and fit.** Each connector's `buy` line says what a real box needs. A real box has one NMEA 2000 plug, 4 USB ports and the network. **Owner:** buying it, and having it fitted. Anything on an engine or the mains is a job for somebody who knows it. Never join the box's NMEA 2000 plug to an engine's own network.
 2. **See it.** The box has to be in the owner's own Viam account. `docker compose run --rm tools machines` lists it. Leave the pretend one there for now.
-3. **Ask what would happen.** Give each program its place on the real box, or leave it behind:
+3. **Ask what would happen.** For anything on USB, run `use "the name it has there"` and then `plugs`, as in "If they have a real box", before you choose a port. Both work on the box the app reads, so this points the app at the real one early. `plugs` has been tried on a pretend box only. Then give each program its place on the real box, or leave it behind:
 
    ```
    docker compose run --rm tools move "the name it has there" --port engine-j1939=/dev/ttyACM0 --skip example-lamp

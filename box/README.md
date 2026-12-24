@@ -120,7 +120,15 @@ You need to be able to see it in your own Viam account. Whether the maker gives 
 
 3. Run the check. It says UNCONFIRMED, because only you can say whether the figures are right. Compare the app with the boat's own displays while you're aboard.
 
-4. To add something from the table, such as a Yanmar, `send` puts its program on the box. It says what it would do, and does nothing until you add `--owner-said-yes`.
+4. If you're adding something on USB, see which port it's on. This puts a small look-only program on the box, lists the USB serial adapters, and takes the program off again. It does nothing until you add `--owner-said-yes`. It's been tried on a pretend box only.
+
+   ```
+   docker compose run --rm tools plugs
+   ```
+
+   Use a plug's by-id name if it has one, because that stays the same when plugs move.
+
+5. To add something from the table, such as a Yanmar, `send` puts its program on the box. It says what it would do, and does nothing until you add `--owner-said-yes`.
 
    ```
    docker compose run --rm tools send connectors/engine-j1939 --attributes '{"channel": "/dev/ttyACM0"}'
@@ -131,14 +139,15 @@ You need to be able to see it in your own Viam account. Whether the maker gives 
 If you've been running a pretend one, this moves everything on it to the real one.
 
 1. Buy and fit what the table says. An engine or the mains is a job for somebody who knows it. Never join the box's NMEA 2000 plug to an engine's own network.
-2. Ask what would happen. Say where each program's plug is on the real box, or use `--skip` to leave one behind. This changes nothing yet.
+2. For anything on USB, see which port it's on: `use "the name it has there"`, then `plugs`, as in "If you have a box". `plugs` has been tried on a pretend box only.
+3. Ask what would happen. Say where each program's plug is on the real box, or use `--skip` to leave one behind. This changes nothing yet.
 
    ```
    docker compose run --rm tools move "the name it has there" --port engine-j1939=/dev/ttyACM0 --skip wifi-plugs
    ```
 
-3. If you're happy with the list, run it again with `--owner-said-yes` on the end. It keeps every setting the box has, and points the app at it.
-4. Compare the app with the boat's own displays while you're aboard, then `docker compose stop box`. If something's wrong, `undo-move "the name it has there"` takes off what `move` put on.
+4. If you're happy with the list, run it again with `--owner-said-yes` on the end. It keeps every setting the box has, and points the app at it.
+5. Compare the app with the boat's own displays while you're aboard, then `docker compose stop box`. If something's wrong, `undo-move "the name it has there"` takes off what `move` put on.
 
 **Switching starts off on a real boat.** On the pretend one a press moves nothing. On a real one it moves the real thing, even with nobody aboard, and anybody holding the app can do it. Turn it on in the app's Settings when you're ready. It asks before each press until you say otherwise.
 

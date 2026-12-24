@@ -7,6 +7,8 @@
     setup [--with ID,ID]       make the pretend box in the owner's Viam account, with those connectors. Safe to run again
     trouble [ID,ID | none]     list the troubles a pretend box can be given, turn those on, or turn them all off
     send FOLDER                put a program on the box the app reads, pretend or real. Send it again to update it
+    plugs                      list the USB serial adapters on the box the app reads, to choose a port for `send` or `move`.
+                               It puts a small look-only program on the box and takes it off again
     move NAME [--port ID=PORT] put every program on the pretend box onto a real one, and point the app at it.
                                Without --owner-said-yes it only says what it would do
     undo-move NAME             take off what `move` put on, and nothing else
@@ -41,6 +43,8 @@ VIAM = "app.viam.com"
 APP_KEY, BOX_KEY = Path("/app-key/app.json"), Path("/box-keys/viam.json")
 PICKS, CONNECTORS = Path("/box-keys/picks.json"), Path("/connectors")
 MOVED = Path("/box-keys/moved.json")  # what `move` put on each real box, so `undo-move` takes off that and no more
+PLUGS = "mine/usb-plugs"  # the program that lists a box's USB plugs. It's only on a box while `plugs` asks it
+LOOKED = Path("/box-keys/looked.json")  # each box `plugs` has put that on and not yet taken it off, in the shape of MOVED
 SIGNIN = Path("/owner-keys/signin.json")  # the address that's waiting for the owner's yes
 PRETEND = "pretend-njordlink"
 OURS = "A program for the NjordLINK app, put on this box by its owner."  # what Viam's list says of each program from here
@@ -636,6 +640,110 @@ async def send(args):
     print("Now run: docker compose run --rm tools check")
 
 
+# ---------------------------------------------------------------- what's plugged into a box
+
+
+async def ask_plugs(robot, pretend, must):
+    """What `look` wants, from the one sensor in `must`. Its words are the list of plugs, or None until it answers."""
+    from viam.components.sensor import Sensor
+    (name,) = must
+    try:
+        if any((n.type, n.subtype, n.name) == ("component", "sensor", name) for n in robot.resource_names):
+            found = (await Sensor.from_robot(robot, name).get_readings(timeout=15))["plugs"]
+            if all(isinstance(one["port"], str) for one in found):
+                return "PASS", found, set()
+    except Exception:
+        pass  # it's still starting, or the box has gone
+    await robot.refresh()  # tells which: a box that has gone fails here too, and `look` takes that as no answer
+    return "FAIL", None, {name}
+
+
+def plug_list(found):
+    """The plugs as they're printed, and a warning if a port's name can't say which plug it is."""
+    if not found:
+        return "Nothing is plugged into the box's USB sockets that it knows as a serial adapter."
+
+    def words(one):
+        said = " ".join(str(one[k]) for k in ("maker", "product") if one.get(k))
+        return "".join(c for c in said if c.isprintable()) or "it doesn't say what it is"
+    lines = ["%s: %s\n    by-id name: %s" % (one["port"], words(one), one.get("by_id") or "none") for one in found]
+    # Linux gives two alike with no serial number one name between them, and it goes to whichever came last.
+    nameless = [one for one in found if not one.get("by_id")]
+    unsure = [one["port"] for one in found if one in nameless or words(one) in map(words, nameless)
+              or sum(one["by_id"] == other.get("by_id") for other in found) > 1]
+    if len(unsure) > 1:
+        lines.append("The names can't tell these apart: %s. Unplug one and run this again to see which is which." % ", ".join(unsure))
+    return "\n".join(lines)
+
+
+async def plugs(args):
+    one, key = program(PLUGS), the_key()
+    door, viam = await account()
+    try:
+        found = next((f for f in await every_machine(viam) if f[2].id == key["machineId"]), None)
+        if not found:
+            raise Stop("The signed-in account can't see the box the app reads.")
+        org, _, robot = found
+        module_id = "%s:%s" % (namespace_of(org), one["id"])
+        if robot.name != PRETEND and not args.owner_said_yes:
+            raise Stop("%s isn't the pretend box. This puts one small look-only program on it, called %s, reads the list of\n"
+                       "USB plugs, and takes the program off again. It opens no port, and nothing else on the box changes.\n"
+                       "Ask the owner. If they say yes, run it again with --owner-said-yes" % (robot.name, one["id"]))
+        again = "docker compose run --rm tools plugs" + " --owner-said-yes" * (robot.name != PRETEND)
+        now = (await main_part(viam, robot.id)).robot_config or {}
+        parts = now.get("components", []) + now.get("services", [])
+        there = next((c["name"] for c in parts if c.get("model") == "%s:%s" % (module_id, one["model"])), None)
+        record = json.loads(LOOKED.read_text()) if LOOKED.is_file() else {}
+        if not there:
+            if (any(c.get("name") == one["name"] for c in parts)
+                    or any(m.get("module_id") == module_id or m.get("name") == one["id"] for m in now.get("modules", []))):
+                raise Stop("The box already has something else called %s, so nothing was changed. The owner can see it on Viam's site."
+                           % one["id"])
+            record[robot.id] = {"new": [k for k in ("modules", "components") if k not in now], "programs": {one["name"]: module_id}}
+            keep(LOOKED, record)  # first, so the next run knows to take it off if this one is cut short
+
+        took = False  # whether there was anything to take off
+
+        def off(now):
+            nonlocal took
+            took = any(c.get("name") == one["name"] for c in (now or {}).get("components", []))
+            return without(now, record[robot.id]) if took else now
+
+        def why(problem):
+            words = str(problem if isinstance(problem, Stop) else refused(getattr(problem, "message", None) or problem))
+            return Stop(re.sub(r"\d+(\.\d+){3}(:\d+)?", "<address>", words))
+        result = "FAIL"
+        try:
+            if not there:
+                print("Putting %s on %s. The first time takes a few minutes." % (one["id"], robot.name), flush=True)
+                await put_on(viam, org, robot, [one], args.version)
+            result, listing, quiet = await look(args.wait, {there or one["name"]}, ask_plugs)
+            if result == "PASS":
+                print(plug_list(listing))
+            elif quiet:
+                print("%s answers, but the program that lists its plugs hasn't yet. Give it longer: %s --wait 600" % (robot.name, again))
+            else:
+                print("%s isn't answering through Viam, so there's no list. Is it switched on, and online?" % robot.name)
+        except Exception as problem:
+            raise why(problem)
+        finally:
+            if robot.id in record:
+                try:
+                    await change(viam, robot, off)
+                    del record[robot.id]
+                    keep(LOOKED, record)
+                    if took:  # said each time, because a box can go to sleep after its last answer and nothing here would know
+                        print("%s is out of %s's settings on Viam again. If it has gone to sleep, the program may still be on the box\n"
+                              "until it's next online. This same command takes it off too: %s" % (one["id"], robot.name, again))
+                except Exception as problem:
+                    result = "FAIL"
+                    print("%s\nSo %s may still be on %s. This same command takes it off: %s"
+                          % (why(problem), one["id"], robot.name, again), file=sys.stderr)
+    finally:
+        door.close()
+    return 0 if result == "PASS" else 1
+
+
 # ---------------------------------------------------------------- moving to a real box
 
 
@@ -813,6 +921,20 @@ async def move(args):
     return 0
 
 
+def without(settings, ours):
+    """A machine's settings without the programs in `ours`, which is one box's record in MOVED or LOOKED."""
+    settings = json.loads(json.dumps(settings or {}))
+    parts = settings["components"] = [c for c in settings.get("components", []) if not str(c.get("model")).startswith(
+        ours["programs"].get(c.get("name"), "?") + ":")]
+    # One of ours that something else has come to use since stays.
+    settings["modules"] = [m for m in settings.get("modules", []) if m.get("module_id") not in ours["programs"].values()
+                           or any(str(c.get("model")).startswith(m["module_id"] + ":") for c in parts)]
+    for group in ours["new"]:
+        if not settings[group]:
+            del settings[group]
+    return settings or {"components": []}  # Viam takes empty settings to mean no change
+
+
 async def undo_move(args):
     door, viam = await account()
     try:
@@ -821,27 +943,15 @@ async def undo_move(args):
         if robot.id not in record:
             raise Stop("`move` has put nothing on %s." % robot.name)
         ours = record[robot.id]
-
-        def without(settings):
-            settings = json.loads(json.dumps(settings or {}))
-            parts = settings["components"] = [c for c in settings.get("components", []) if not str(c.get("model")).startswith(
-                ours["programs"].get(c.get("name"), "?") + ":")]
-            # One of ours that something else has come to use since stays.
-            settings["modules"] = [m for m in settings.get("modules", []) if m.get("module_id") not in ours["programs"].values()
-                                   or any(str(c.get("model")).startswith(m["module_id"] + ":") for c in parts)]
-            for group in ours["new"]:
-                if not settings[group]:
-                    del settings[group]
-            return settings or {"components": []}  # Viam takes empty settings to mean no change
         if not args.owner_said_yes:
             now = (await main_part(viam, robot.id)).robot_config or {}
-            stays = without(now).get("components", [])
+            stays = without(now, ours).get("components", [])
             raise Stop("This takes these off %s, and changes nothing else on it: %s\n"
                        "Ask the owner. If they say yes, run it again with --owner-said-yes"
                        % (robot.name, ", ".join(c["name"] for c in now.get("components", []) if c not in stays) or "nothing"))
         reading = APP_KEY.is_file() and the_key()["machineId"]
         reads = next((f[2].name for f in await every_machine(viam) if f[2].id == reading), "no box")
-        await change(viam, robot, without)
+        await change(viam, robot, lambda now: without(now, ours))
         del record[robot.id]
         keep(MOVED, record)
     finally:
@@ -938,8 +1048,9 @@ async def ask_all(robot, pretend, must=()):
     return result, words, quiet
 
 
-async def look(wait, must=()):
-    """Ask the box the app reads until it's right or the time is up: (result, words, quiet). Quiet is None if it never answered."""
+async def look(wait, must=(), ask=ask_all):
+    """Ask the box the app reads until it's right or the time is up: (result, words, quiet).
+    Quiet starts afresh on each go, and is None if the last one got no answer."""
     # Viam's kit only makes a way in for the kinds of part it has met before it dials, so sensors come first.
     from viam.components.sensor import Sensor  # noqa: F401
     from viam.robot.client import RobotClient
@@ -954,7 +1065,7 @@ async def look(wait, must=()):
             options = RobotClient.Options.with_api_key(api_key=key["credentials"]["payload"],
                                                        api_key_id=key["credentials"]["authEntity"])
             robot = await asyncio.wait_for(RobotClient.at_address(key["hostname"], options), 30)
-            result, words, quiet = await asyncio.wait_for(ask_all(robot, pretend, must), 40)
+            result, words, quiet = await asyncio.wait_for(ask(robot, pretend, must), 40)
         except Exception as problem:  # a box that is starting refuses in several ways
             said = str(problem).replace(key["credentials"]["payload"], "<key>") or type(problem).__name__
             result, words = "FAIL", "The box did not answer through Viam: " + said[:200]
@@ -1098,6 +1209,9 @@ def main(argv=None):
             one.add_argument("--skip", action="append", default=[], metavar="ID", help="leave this program behind")
             one.add_argument("--wait", type=int, default=120, help="seconds to keep trying for an answer at the end")
     todo.add_parser("check").add_argument("--wait", type=int, default=120, help="seconds to keep trying while a box starts")
+    usb = todo.add_parser("plugs")
+    usb.add_argument("--owner-said-yes", action="store_true")
+    usb.add_argument("--wait", type=int, default=300, help="seconds to keep trying while the box fetches the program")
     todo.add_parser("serve").add_argument("--port", type=int, default=8012)
     out = todo.add_parser("send")
     out.add_argument("folder", help="mine/NAME or connectors/NAME")

@@ -312,6 +312,14 @@ textarea { display: block; resize: vertical; }
   .rows { max-width: 560px; }
   .sheet { margin: auto; border-radius: 26px; max-height: 88dvh; }
   .toast { bottom: 24px; }
+  /* Side by side the battery's card can be narrow, so the ring gives the figures beside it some room */
+  .card[data-id=battery] { container-type: inline-size; }
+  @container (max-width: 360px) {
+    .flow { --dial: 116px; gap: 0; }
+    .flow-side .value { font-size: 17px; }
+    .flow-side .label { font-size: 13px; letter-spacing: -.01em; }
+    .flow .figure.big .value { font-size: 30px; }
+  }
 }
 @media (min-width: 1200px) {
   main, #head { max-width: 1500px; margin: 0 auto; }
