@@ -137,7 +137,7 @@ It stops, and says what it would put on the box. Give the real port or address i
 ## Rules for all of it
 
 - **The check decides.** Never round FAIL or UNCONFIRMED up to a yes.
-- **Never change a real box without the owner's yes.** `send`, `plugs`, `move` and `undo-move` stop and say what they'd do until you add `--owner-said-yes`. Read that to the owner first.
+- **Never change a real box without the owner's yes.** `send`, `plugs`, `move` and `undo-move` stop and say what they'd do until you add `--owner-said-yes`. Read that to the owner first. `send` to the pretend box and `setup --with` also stop if a real box follows the same program, because that box would fetch the new version too. They name the box. Ask the owner, and on a yes run it again with `--also "NAME"`.
 - **Never open, print or copy a key.** They live in Docker's own store, and you don't need to see one. Never print where a real boat is.
 - **Ask before `publish`,** and read them what it says first. It makes the app's files public.
 - Say what hasn't been tried: no connector has met the real thing it's for. The rest is at the end of [box/README.md](box/README.md). If something breaks, show them, fix it in their copy, and say what you changed.
@@ -157,7 +157,7 @@ Anything the box can reach by USB or on the boat's network can go on the app's s
    ```
 
    `send` is right when it says "Viam has NAME". `check` is right when it says PASS and has NAME among the other sensors. The first time takes a few minutes. If it isn't there, `docker compose logs box` says why.
-5. **Send it again to update it.** The program is private to the owner's organisation. Never put a password or key in one: `send` refuses the keys it knows, and can't know the others.
+5. **Send it again to update it.** After a `move`, the real box follows the same program, so `send` stops until the owner says yes and you add `--also "NAME"`. The program is private to the owner's organisation. Never put a password or key in one: `send` refuses the keys it knows, and can't know the others.
 
 To try the example as it is, use `send mine/example-lamp`. The app shows "Practice lamp", and you can press it. There's no lamp, so keep it off a real box.
 

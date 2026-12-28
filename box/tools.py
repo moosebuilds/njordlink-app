@@ -5,9 +5,11 @@
     login                      the same for a person at a terminal: it prints the address and waits
     connectors [--json]        list what a pretend box can be given, such as an engine
     setup [--with ID,ID] [--switches NAME,NAME] [--shows NAME,NAME]
-                               make the pretend box in the owner's Viam account, with those connectors. Safe to run again
+                               make the pretend box in the owner's Viam account, with those connectors. Safe to run again.
+                               It stops if a real box follows one of their programs, until --also names that box
     trouble [ID,ID | none]     list the troubles a pretend box can be given, turn those on, or turn them all off
-    send FOLDER                put a program on the box the app reads, pretend or real. Send it again to update it
+    send FOLDER                put a program on the box the app reads, pretend or real. Send it again to update it.
+                               To the pretend box, it stops if a real box follows the same program, until --also names that box
     plugs                      list the USB serial adapters on the box the app reads, to choose a port for `send` or `move`.
                                It puts a small look-only program on the box and takes it off again
     move NAME [--port ID=PORT] put every program on the pretend box onto a real one, and point the app at it.
@@ -372,7 +374,9 @@ async def setup(args):
             org = pick("organisation", list(await viam.list_organizations()), args.org, "--org")
             place = pick("location", list(await viam.list_locations(org.id)), args.location, "--location")
         if programs:
-            namespace_of(org)  # before anything is made
+            namespace = namespace_of(org)  # before anything is made
+            # Every machine the account sees, so --org can't hide a real box.
+            await nobody_else_gets_it(viam, await every_machine(viam), ["%s:%s" % (namespace, one["id"]) for one in programs], args.also)
         if not have:
             robot = await viam.get_robot(await viam.new_robot(PRETEND, place.id))
         part = await main_part(viam, robot.id)
@@ -656,6 +660,34 @@ def for_a_real_box(settings):
     return {k: v for k, v in settings.items() if k != "relays"}
 
 
+async def nobody_else_gets_it(viam, machines, module_ids, also):
+    """Stop if a real box that isn't named in `also` would fetch a new version of any of these too, or can't be read to see."""
+    followers, follows = {}, {}
+    for robot in {r.id: r for _, _, r in machines if r.name != PRETEND}.values():
+        try:
+            modules = [m for part in await viam.get_robot_parts(robot_id=robot.id)
+                       for m in (part.robot_config or {}).get("modules") or []]
+            # Only an exact version stays put. Any other form counts as following, because it might.
+            theirs = [i for i in module_ids if any(
+                m.get("module_id") == i and not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(m.get("version"))) for m in modules)]
+            if theirs:
+                followers[robot.id], follows[robot.id] = robot.name, theirs
+        except Exception as problem:
+            raise Stop("%s\n%s (%s) couldn't be read, so it may follow this program too. Nothing was sent. Try again."
+                       % (refused(getattr(problem, "message", None) or problem), robot.name, robot.id))
+    names = list(followers.values())
+    # What names each one: its name, or its id if another has the same name.
+    named = {i: name if names.count(name) == 1 else i for i, name in followers.items()}
+    unnamed = [i for i in followers if i not in also and named[i] not in also]
+    if unnamed:
+        sent = [m for m in module_ids if any(m in follows[i] for i in unnamed)]
+        raise Stop("Sending %s would update %s on these real boxes too, because they follow %s: %s\n"
+                   "Nothing was sent. Ask the owner. If they say yes, run it again with %s"
+                   % (" and ".join(sent), *(("it", "its latest version") if len(sent) == 1 else ("them", "their latest versions")),
+                      ", ".join("%s (%s)" % (followers[i], i) for i in unnamed),
+                      " ".join('--also "%s"' % one for one in named.values())))
+
+
 async def send(args):
     try:
         attributes = json.loads(args.attributes)
@@ -666,7 +698,8 @@ async def send(args):
     one, key = program(args.folder, args.name, attributes), the_key()
     door, viam = await account()
     try:
-        found = next((f for f in await every_machine(viam) if f[2].id == key["machineId"]), None)
+        machines = await every_machine(viam)
+        found = next((f for f in machines if f[2].id == key["machineId"]), None)
         if not found:
             raise Stop("The signed-in account can't see the box the app reads.")
         org, _, robot = found
@@ -681,6 +714,8 @@ async def send(args):
                        "If they're already there, it updates them. Nothing else on the box changes.\n"
                        "Ask the owner. If they say yes, run it again with --owner-said-yes"
                        % (robot.name, one["id"], one["name"], json.dumps(shown(writes["attributes"]), ensure_ascii=False)))
+        if robot.name == PRETEND:
+            await nobody_else_gets_it(viam, machines, ["%s:%s" % (namespace, one["id"])], args.also)
         await put_on(viam, org, robot, [one], args.version)
     finally:
         door.close()
@@ -1561,6 +1596,8 @@ def main(argv=None):
             one.add_argument("--shows", metavar="NAME,NAME",
                              help="which readings the boat has: %s. Without it, all of them" % ", ".join(wires.SHOWS))
             one.add_argument("--switches", metavar="NAME,NAME", help="what the pretend boat's switches work, when n2k-switching is picked")
+            one.add_argument("--also", action="append", default=[], metavar="NAME",
+                             help="a real box, by name or id, that the owner says may get the connectors' programs too")
         if name in ("use", "move", "undo-move"):
             one.add_argument("name", help="the machine's name or id")
         if name in ("move", "undo-move"):
@@ -1583,6 +1620,8 @@ def main(argv=None):
     out.add_argument("--name", help="what its sensor is called on the box. Two names give two sensors from one program")
     out.add_argument("--attributes", default="{}", help="the program's settings, as JSON")
     out.add_argument("--owner-said-yes", action="store_true")
+    out.add_argument("--also", action="append", default=[], metavar="NAME",
+                     help="a real box, by name or id, that the owner says may get it too when it's sent to the pretend box")
     pub = todo.add_parser("publish")
     pub.add_argument("--namespace", required=True)
     pub.add_argument("--version", default=version)
