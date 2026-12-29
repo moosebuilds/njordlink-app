@@ -7,10 +7,10 @@ This is the source for boat owners: the whole app, a pretend box to run it on un
 A NjordLINK+ is a box that reads a boat's NMEA 2000 network. The app looks at what the box sends and builds its own pages from it.
 
 <p align="center">
-<img src="pictures/app-day-boat.png" width="170" alt="The app on a day boat: depth, one engine and where she is">
-<img src="pictures/app-yacht.png" width="170" alt="The same app on a yacht: house battery, solar, alerts, engine, depth and wind">
-<img src="pictures/app-power.png" width="170" alt="The Power page: house battery at 78 percent, its last 24 hours, and solar">
-<img src="pictures/app-anchor.png" width="170" alt="The Where page: the boat inside a 40 metre circle round her anchor">
+<img src="pictures/app-day-boat.png" width="150" alt="The app on a day boat: depth, one engine and where she is">
+<img src="pictures/app-yacht.png" width="150" alt="The same app on a yacht: house battery, solar, alerts, engine, depth and wind">
+<img src="pictures/app-power.png" width="150" alt="The Power page: house battery at 78 percent, its last 24 hours, and solar">
+<img src="pictures/app-anchor.png" width="150" alt="The Where page: the boat inside a 40 metre circle round her anchor">
 </p>
 
 It's the same app each time. Kittiwake is a 24 foot day boat. Tern is a 34 foot yacht, shown with her Power and Where pages. Kittiwake's box sends less, so she gets fewer pages. Both are pretend boats that come with the app.
