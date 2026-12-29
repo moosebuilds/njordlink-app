@@ -7,4 +7,7 @@ The words are licensed under CC BY 4.0. See LICENSE-WORDS.
 box/viam-app/vendor/viam-sdk.js is Viam's TypeScript SDK 0.81.1, unchanged, from Viam Inc.
 It is under the Apache License, Version 2.0: see box/viam-app/vendor/LICENSE.
 
+pictures/njordlink-plus.jpg is Digital Yacht's product photo, from digitalyacht.co.uk. It belongs to them
+and isn't covered by the licences above.
+
 app/NOTICE says who wrote the example panels in app/examples/.

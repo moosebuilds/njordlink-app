@@ -1,8 +1,16 @@
 # The NjordLINK app, and recipes to go with it
 
+<p align="center"><img src="pictures/njordlink-plus.jpg" width="320" alt="A NjordLINK+, a small grey box with a power lead entry, an NMEA 2000 plug, a network socket and four USB sockets"></p>
+
 This is the source for boat owners: the whole app, a pretend box to run it on until you have a real one, and five recipes for your own AI agent. You don't need a boat or a box to start.
 
 A NjordLINK+ is a box that reads a boat's NMEA 2000 network. The app looks at what the box sends and builds its own pages from it.
+
+| A 24 foot day boat | A 34 foot yacht | Her batteries | Her anchor circle |
+|:---:|:---:|:---:|:---:|
+| <img src="pictures/app-day-boat.png" width="200" alt="The app on a day boat: depth, one engine and where she is"> | <img src="pictures/app-yacht.png" width="200" alt="The same app on a yacht: house battery, solar, alerts, engine, depth and wind"> | <img src="pictures/app-power.png" width="200" alt="The Power page: house battery at 78 percent, its last 24 hours, and solar"> | <img src="pictures/app-anchor.png" width="200" alt="The Where page: the boat inside a 40 metre circle round her anchor"> |
+
+It's the same app each time. The day boat sends less, so she gets fewer pages. Both boats are pretend ones that come with the app.
 
 **The app has read one real NjordLINK+**, a demonstration box, through Viam on 24 December 2026. Nothing has been sent to a real one, and no figure has been compared with a boat's own displays. The rest has run on pretend boxes only.
 
@@ -72,6 +80,7 @@ To change the app instead, say: "Read app/AGENTS.md, then add a panel that shows
 | `pretend-boat/` | A much simpler stand-in, for the recipes only. It has no Viam in it |
 | `starter-screen/` | The page of tiles the recipes add to |
 | `TEMPLATE/` | The form for writing a new recipe |
+| `pictures/` | The pictures on this page |
 
 ## What to know first
 
@@ -89,4 +98,4 @@ Open an issue here and say what you ran and what it printed. Leave out your boat
 
 ## Licence
 
-Everything here is open. The code is under Apache 2.0 (`LICENSE`) and the words are under CC BY 4.0 (`LICENSE-WORDS`). You can use it, change it and share it, as long as you keep the notices. `NOTICE` says who made it.
+Everything here is open, except the photo of the NjordLINK+, which is Digital Yacht's own. The code is under Apache 2.0 (`LICENSE`) and the words are under CC BY 4.0 (`LICENSE-WORDS`). You can use it, change it and share it, as long as you keep the notices. `NOTICE` says who made it.
